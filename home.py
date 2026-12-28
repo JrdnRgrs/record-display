@@ -356,11 +356,18 @@ class Screen:
         self.reported = False  # answers a tap at once, before the cast finishes
         self.opened = 0
         self.request = None
+        self.resume = False  # it was on before a server restart
         self.wake = threading.Event()
 
     def ask(self, on):
         self.request = self.reported = on
         self.wake.set()
+
+    def was_on(self):
+        """Look at the device once. Any other device is left alone after a restart."""
+        if not self.on and self.request is None:
+            self.resume = self.reported = True
+            self.wake.set()
 
     def adopt(self):
         """After a server restart, carry on with a page that is still showing."""
@@ -395,18 +402,17 @@ class Screen:
             logging.info("Screen %r was closed or is in use", self.device.name)
 
     def run(self):
-        first = True
         while True:
             try:
-                if first:
-                    first = False
+                if self.resume:
+                    self.resume = False
                     self.adopt()
                 self.step()
             except Exception as exc:
                 logging.warning(
                     "Screen %r unreachable (%s)", self.device.name, type(exc).__name__
                 )
-            if self.request is None:
+            if self.request is None and not self.resume:
                 self.reported = self.on
                 self.wake.wait(CHECK_SECONDS if self.on else None)
             self.wake.clear()
@@ -425,6 +431,7 @@ class Home:
     ):
         self.listener, self.client = listener, client
         self.sent = {}
+        self.subscribed = False
         self.rested = time.monotonic()
         idle = idle_minutes * 60
         self.screens = {
@@ -455,10 +462,24 @@ class Home:
         self.sent.clear()
         self.publish_raw(DISCOVERY, json.dumps(discovery(*self.names)))
         self.publish_raw(f"{ROOT}/availability", "online")
-        client.subscribe([(f"{ROOT}/{kind}/+/set", 1) for kind in ("screen", "speaker")])
+        # The broker still holds the switch states from before a restart. Ask for them
+        # before update() publishes new ones.
+        client.subscribe(
+            [
+                (f"{ROOT}/{kind}/+/{last}", 1)
+                for kind in ("screen", "speaker")
+                for last in ("set", "state")
+            ]
+        )
+        self.subscribed = True
 
     def message(self, client, userdata, message):
         screen = self.screens.get("/".join(message.topic.split("/")[1:-1]))
+        if message.topic.endswith("/state"):
+            # Only the retained state is from before, the rest are our own messages.
+            if screen and message.retain and message.payload == b"ON":
+                screen.was_on()
+            return
         # A retained command is old news. Never cast because of one.
         if screen and not message.retain and message.payload in (b"ON", b"OFF"):
             screen.ask(message.payload == b"ON")
@@ -492,7 +513,7 @@ class Home:
                 self.publish(f"{ROOT}/last_play", json.dumps(saved))
                 if f"{ROOT}/cover" not in self.sent and cover(dict(cover=play.get("art"))):
                     self.publish(f"{ROOT}/cover", play["art"])
-        for key, screen in self.screens.items():
+        for key, screen in self.screens.items() if self.subscribed else ():
             self.publish(f"{ROOT}/{key}/state", "ON" if screen.reported else "OFF")
 
     def run(self):

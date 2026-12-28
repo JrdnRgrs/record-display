@@ -138,6 +138,31 @@ class ScreenTests(unittest.TestCase):
         self.assertTrue(self.screen.on)
         self.device.open.assert_not_called()
 
+    def loop(self, waits=1):
+        """Run the thread's loop until it has waited this often."""
+        wait = Mock(side_effect=[None] * (waits - 1) + [SystemExit])
+        with patch.object(self.screen.wake, "wait", wait), self.assertRaises(SystemExit):
+            self.screen.run()
+
+    def test_restart_leaves_a_screen_that_was_off_alone(self):
+        self.loop(waits=3)
+        self.assertEqual(self.device.mock_calls, [])
+
+    def test_restart_looks_once_at_a_screen_that_was_on(self):
+        self.screen.was_on()
+        self.assertTrue(self.screen.reported)
+        self.loop()
+        self.assertTrue(self.screen.on)
+        self.device.open.assert_not_called()
+
+    def test_restart_with_the_page_gone_turns_the_switch_off(self):
+        self.device.check.return_value = "free"
+        self.screen.was_on()
+        self.loop(waits=3)
+        self.device.check.assert_called_once_with()
+        self.assertFalse(self.screen.reported)
+        self.device.open.assert_not_called()
+
 
 class SpeakerTests(unittest.TestCase):
     def state(self, app=home.PLAYER, url="http://x/listen.wav", player="PLAYING", why=None):
@@ -242,6 +267,7 @@ class HomeTests(unittest.TestCase):
         self.assertIsNone(screen.request)
         send(b"ON")
         self.assertIs(screen.request, True)
+        self.home.connected(self.client, None, None, 0)
         self.home.update()
         self.assertEqual(self.sent()["record-display/screen/nest_hub/state"], "ON")
         send(b"OFF")
@@ -249,6 +275,26 @@ class HomeTests(unittest.TestCase):
         self.assertIsNone(speaker.request)
         send(b"ON", "record-display/speaker/all_speakers/set")
         self.assertIs(speaker.request, True)
+
+    def test_only_the_state_from_before_a_restart_counts(self):
+        screen = self.home.screens["screen/nest_hub"]
+        topic = "record-display/screen/nest_hub/state"
+        self.home.update()
+        self.assertNotIn(topic, self.sent())  # would replace the old state
+        for payload, retain, expected in (
+            (b"OFF", True, False),
+            (b"ON", False, False),
+            (b"ON", True, True),
+        ):
+            self.home.message(
+                None, None, SimpleNamespace(topic=topic, payload=payload, retain=retain)
+            )
+            self.assertIs(screen.resume, expected)
+            self.assertIsNone(screen.request)
+        self.home.connected(self.client, None, None, 0)
+        self.assertIn(("record-display/screen/+/state", 1), self.client.subscribe.call_args.args[0])
+        self.home.update()
+        self.assertEqual(self.sent()[topic], "ON")
 
 
 if __name__ == "__main__":

@@ -93,7 +93,7 @@ The screen and speaker switches are named after your own devices. These are exam
 | switch.turntable_show_on_nest_hub, _show_on_living_room_tv | On casts the display to that screen, off closes it |
 | switch.turntable_play_on_kitchen_speaker, _all_speakers | On plays the record on that speaker or group, off stops it |
 
-The switches close the page or stop the speaker after SCREEN_IDLE_MINUTES (15) without music, and turn themselves off when someone opens another app. Google TV closes every cast page after ten minutes, so the server opens it again while a record is playing. SCREENS lists the devices by name and address, so give them fixed addresses in the router. Anyone who can use the MQTT broker can use the switches. The web page itself stays read-only.
+The switches close the page or stop the speaker after SCREEN_IDLE_MINUTES (15) without music, and turn themselves off when someone opens another app. Google TV closes every cast page after ten minutes, so the server opens it again while a record is playing. After a server restart only the devices whose switch was on are contacted. SCREENS lists the devices by name and address, so give them fixed addresses in the router. Anyone who can use the MQTT broker can use the switches. The web page itself stays read-only.
 
 ### Playing on speakers
 
