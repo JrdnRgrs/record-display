@@ -1,6 +1,7 @@
 """Home Assistant link. Publishes the turntable over MQTT and offers one switch
-per screen that shows the display and one per speaker that plays the record. Home Assistant creates every entity
-from the discovery message below, so nothing is set up by hand over there.
+per screen that shows the display and one per speaker that plays the record. Home
+Assistant creates every entity from the discovery message below, so nothing is set
+up by hand over there.
 """
 
 import json
@@ -20,6 +21,7 @@ DASHCAST = "84912283"
 PLAYER = "CC1AD845"  # Google's default media player
 NOTHING = (None, "", "E8C28D3C")  # no app, or the ambient screen
 CHECK_SECONDS = 10
+SILENT_SECONDS = 60  # between attempts while a device does not answer
 
 
 def slug(name):
@@ -217,7 +219,11 @@ def discovery(screens, speakers=()):
 
 
 class Device:
-    """The few cast operations a screen needs. Connects only while in use."""
+    """The few cast operations a screen needs. One connection is opened when it is
+    first needed and kept until release(), because small devices should not have to
+    accept a new one for every check."""
+
+    cast = None
 
     def __init__(self, name, host):
         self.name, self.host = name, host
@@ -225,18 +231,38 @@ class Device:
     def address(self):
         return self.host, 8009
 
+    def _answers(self):
+        """Ask for a new status, so that nothing is decided on an old one."""
+        client, heard = self.cast.socket_client, threading.Event()
+        if client.is_stopped or not client.is_connected:
+            return False
+        try:
+            client.receiver_controller.update_status(lambda _: heard.set())
+        except Exception:
+            return False
+        return heard.wait(5)
+
     def _use(self, action):
         import pychromecast
 
-        cast = pychromecast.get_chromecast_from_host(
-            (*self.address(), None, self.name, self.name), tries=1, timeout=8
-        )
+        if self.cast and not self._answers():
+            self.release()
         try:
-            cast.wait(timeout=10)
-            if cast.status is None:
-                raise TimeoutError("no answer")
-            return action(cast)
-        finally:
+            if not self.cast:
+                self.cast = pychromecast.get_chromecast_from_host(
+                    (*self.address(), None, self.name, self.name), tries=1, timeout=8
+                )
+                self.cast.wait(timeout=10)
+                if self.cast.status is None:
+                    raise TimeoutError("no answer")
+            return action(self.cast)
+        except Exception:
+            self.release()
+            raise
+
+    def release(self):
+        cast, self.cast = self.cast, None
+        if cast:
             cast.disconnect(timeout=3)
 
     def check(self):
@@ -357,6 +383,7 @@ class Screen:
         self.opened = 0
         self.request = None
         self.resume = False  # it was on before a server restart
+        self.silent = None  # since when the device has not answered
         self.wake = threading.Event()
 
     def ask(self, on):
@@ -401,20 +428,43 @@ class Screen:
             self.on = False
             logging.info("Screen %r was closed or is in use", self.device.name)
 
-    def run(self):
-        while True:
-            try:
-                if self.resume:
-                    self.resume = False
-                    self.adopt()
-                self.step()
-            except Exception as exc:
+    def attempt(self):
+        """One round of work. Logs when the device goes silent and when it is back,
+        to compare with other trouble on the network."""
+        asked, used = self.request is not None, self.on or self.resume
+        try:
+            if self.resume:
+                self.resume = False
+                self.adopt()
+            self.step()
+        except Exception as exc:
+            if self.silent is None or asked:
                 logging.warning(
                     "Screen %r unreachable (%s)", self.device.name, type(exc).__name__
                 )
+            if self.silent is None:
+                self.silent = self.clock()
+            if self.on and self.resting_for() >= self.idle_seconds:
+                self.on = False
+                logging.info("Screen %r given up, no music", self.device.name)
+        else:
+            if self.silent is not None and (asked or used):
+                logging.info(
+                    "Screen %r answers again after %ds",
+                    self.device.name,
+                    self.clock() - self.silent,
+                )
+                self.silent = None
+
+    def run(self):
+        while True:
+            self.attempt()
             if self.request is None and not self.resume:
                 self.reported = self.on
-                self.wake.wait(CHECK_SECONDS if self.on else None)
+                if not self.on:
+                    self.device.release()
+                pause = CHECK_SECONDS if self.silent is None else SILENT_SECONDS
+                self.wake.wait(pause if self.on else None)
             self.wake.clear()
 
 

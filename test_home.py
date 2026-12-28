@@ -146,7 +146,9 @@ class ScreenTests(unittest.TestCase):
 
     def test_restart_leaves_a_screen_that_was_off_alone(self):
         self.loop(waits=3)
-        self.assertEqual(self.device.mock_calls, [])
+        self.device.check.assert_not_called()
+        self.device.open.assert_not_called()
+        self.device.close.assert_not_called()
 
     def test_restart_looks_once_at_a_screen_that_was_on(self):
         self.screen.was_on()
@@ -162,6 +164,99 @@ class ScreenTests(unittest.TestCase):
         self.device.check.assert_called_once_with()
         self.assertFalse(self.screen.reported)
         self.device.open.assert_not_called()
+
+
+    def test_silence_is_logged_once_with_its_length(self):
+        self.turn_on()
+        self.device.check.side_effect = OSError
+        with self.assertLogs(level="INFO") as log:
+            for _ in range(3):
+                self.screen.attempt()
+                self.now += 60
+            self.assertTrue(self.screen.on)
+            self.device.check.side_effect = None
+            self.screen.attempt()
+            self.screen.attempt()
+        self.assertEqual(
+            [r.getMessage() for r in log.records],
+            ["Screen 'Hub' unreachable (OSError)", "Screen 'Hub' answers again after 180s"],
+        )
+
+    def test_every_failed_tap_is_logged(self):
+        self.device.open.side_effect = OSError
+        with self.assertLogs(level="WARNING") as log:
+            for _ in range(2):
+                self.screen.ask(True)
+                self.screen.attempt()
+        self.assertEqual(len(log.records), 2)
+        self.assertFalse(self.screen.on)
+
+    def test_gives_up_on_a_silent_screen_without_music(self):
+        self.turn_on()
+        self.device.check.side_effect = OSError
+        self.rest = 900
+        with self.assertLogs(level="INFO"):
+            self.screen.attempt()
+        self.assertFalse(self.screen.on)
+
+    def test_connection_is_kept_while_on_and_released_when_off(self):
+        self.screen.ask(True)
+        self.loop(waits=3)
+        self.device.release.assert_not_called()
+        self.screen.ask(False)
+        self.loop()
+        self.device.release.assert_called_once_with()
+
+
+class DeviceTests(unittest.TestCase):
+    def setUp(self):
+        self.casts = []
+        self.answer = True
+
+        def connect(host, tries, timeout):
+            cast = Mock(app_id=home.DASHCAST)
+            cast.socket_client.is_stopped = False
+            cast.socket_client.is_connected = True
+            cast.socket_client.receiver_controller.update_status = (
+                lambda callback: callback(None) if self.answer else self.fail_send()
+            )
+            self.casts.append(cast)
+            return cast
+
+        library = Mock(get_chromecast_from_host=connect)
+        self.enterContext(patch.dict("sys.modules", pychromecast=library))
+        self.device = home.Device("Hub", "192.0.2.3")
+
+    def fail_send(self):
+        raise OSError
+
+    def test_checks_share_one_connection(self):
+        for _ in range(5):
+            self.assertEqual(self.device.check(), "ours")
+        self.assertEqual(len(self.casts), 1)
+        self.device.release()
+        self.device.release()
+        self.casts[0].disconnect.assert_called_once_with(timeout=3)
+
+    def test_a_dead_connection_is_replaced(self):
+        self.device.check()
+        self.answer = False
+        self.assertEqual(self.device.check(), "ours")
+        self.answer = True
+        self.casts[1].socket_client.is_stopped = True
+        self.device.check()
+        self.assertEqual(len(self.casts), 3)
+        self.casts[0].disconnect.assert_called_once()
+        self.casts[1].disconnect.assert_called_once()
+
+    def test_a_failed_action_closes_the_connection(self):
+        def broken(cast):
+            raise OSError
+
+        with self.assertRaises(OSError):
+            self.device._use(broken)
+        self.casts[0].disconnect.assert_called_once()
+        self.assertIsNone(self.device.cast)
 
 
 class SpeakerTests(unittest.TestCase):

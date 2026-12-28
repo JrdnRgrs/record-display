@@ -1,0 +1,129 @@
+# Example Home Assistant package: opens the record display on a screen when a record starts.
+# Optional. The entities it uses come from home.py over MQTT, see "Home Assistant" in README.md.
+#
+# Before use, replace these with your own:
+#   media_player.nest_hub                    the screen's entity from Google Cast
+#   switch.turntable_show_on_nest_hub        the switch for that screen
+#   switch.turntable_play_on_all_speakers    a speaker group that includes the screen, or remove it
+#   192.0.2.3                                the screen's address
+#
+# Copy it to packages/ in the configuration folder. configuration.yaml needs:
+#   homeassistant:
+#     packages: !include_dir_named packages
+# Run Developer tools -> YAML -> Check configuration, then restart Home Assistant.
+#
+# The page opens once per listening session, so closing it by hand keeps it closed. If the screen
+# was restarted or did not answer, it opens as soon as that works again. The server closes the page
+# after 15 minutes without music.
+
+input_boolean:
+  # On while the page still has to be opened. Off once it was seen on the screen.
+  turntable_page_due:
+    name: Turntable page due
+    icon: mdi:cast-connected
+
+command_line:
+  # Can the screen take new cast connections? The history shows when it stopped answering.
+  - binary_sensor:
+      name: Nest Hub Link
+      unique_id: turntable_nest_hub_link
+      device_class: connectivity
+      command: "nc -z -w 5 192.0.2.3 8009 && echo ON || echo OFF"
+      command_timeout: 10
+      scan_interval: 120
+
+template:
+  - binary_sensor:
+      # One listening session. On at a confirmed match, or after 1-2 minutes of sound without one.
+      # Side flips and gaps between songs stay inside the session.
+      - name: Turntable Session
+        unique_id: turntable_session
+        icon: mdi:album
+        delay_off: "00:15:00"   # also makes Home Assistant restore the state after a restart
+        state: >-
+          {% set sound = states.binary_sensor.turntable_playing %}
+          {{ is_state('sensor.turntable_status', 'Playing')
+             or (sound is not none and sound.state == 'on'
+                 and (now() - sound.last_changed).total_seconds() >= 60) }}
+
+automation:
+  - id: turntable_page_due
+    alias: "Turntable: page is due"
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.turntable_session
+        from: "off"             # not from unknown, after a reload
+        to: "on"
+        id: session
+      - trigger: state
+        entity_id: media_player.nest_hub
+        from: "unavailable"
+        id: screen
+    conditions:
+      # 84912283 is DashCast, the app that shows the page
+      - "{{ state_attr('media_player.nest_hub', 'app_id') != '84912283' }}"
+      # A restart takes longer than a short network blip
+      - >-
+        {{ trigger.id == 'session' or
+           (trigger.to_state.last_changed - trigger.from_state.last_changed).total_seconds() >= 15 }}
+    actions:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.turntable_page_due
+
+  - id: turntable_page_seen
+    alias: "Turntable: page is on the screen"
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: media_player.nest_hub
+        attribute: app_id
+        to: "84912283"
+    actions:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.turntable_page_due
+
+  - id: turntable_show_on_nest_hub
+    alias: "Turntable: show the record on the Nest Hub"
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id:
+          - input_boolean.turntable_page_due
+          - binary_sensor.turntable_session
+          - binary_sensor.turntable_playing
+          - binary_sensor.nest_hub_link
+        to: "on"
+      - trigger: state
+        entity_id: media_player.nest_hub
+        from: "unavailable"
+      # An attempt that failed, or a page that was lost with the restart
+      - trigger: state
+        entity_id: switch.turntable_show_on_nest_hub
+        to: "off"
+        for: "00:00:30"
+    conditions:
+      - condition: state
+        entity_id:
+          - input_boolean.turntable_page_due
+          - binary_sensor.turntable_session
+          - binary_sensor.turntable_playing
+        state: "on"
+      - condition: state
+        entity_id: switch.turntable_show_on_nest_hub
+        state: "off"
+      # Opening the page would stop the music on a group that includes the screen
+      - condition: state
+        entity_id: switch.turntable_play_on_all_speakers
+        state: "off"
+      # Do not keep trying a screen that is off or does not answer
+      - "{{ not is_state('media_player.nest_hub', 'unavailable') }}"
+      - "{{ not is_state('binary_sensor.nest_hub_link', 'off') }}"
+    actions:
+      - action: switch.turn_on
+        target:
+          entity_id: switch.turntable_show_on_nest_hub
+      - delay: 5                # several triggers at once open the page only once

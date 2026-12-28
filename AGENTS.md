@@ -33,6 +33,8 @@ Dependable vinyl identification, consistent album art and accurate Last.fm histo
 - home.py publishes one retained MQTT discovery message, so entities are defined only here. Coordinate changes to entity names with existing dashboards. Published values must not tick every second, because Home Assistant stores every change.
 - When DashCast already shows a page, load_url does nothing and reports no error, so quit the app, wait and load again. Google TV closes any cast page ten minutes after launch. The server reopens it only while music plays.
 - Contact a screen or speaker only when its switch is used or was on. After a restart home.py reads the retained switch states from the broker, before publishing new ones, and leaves the other devices alone.
+- home.Device keeps one cast connection while its switch is on and asks for a fresh status before each decision. A new connection every ten seconds was needless load on a small screen. A screen can stop taking cast connections while the rest of it works, and only a power cycle helped.
+- examples/home-assistant holds a generic package. It is documentation, not part of the image. Keep real names and addresses out of it.
 - stream.Tap gives each listener its own bounded queue, so a stuck speaker cannot block capture. Speakers and groups are found by asking SPEAKER_HOSTS directly over mDNS, because multicast does not reach a bridged container and group ports change. Casting to a group that contains a screen closes the display there, and the first attempt can fail, so the server tries twice.
 - Skips on a speaker: compare the time with overrun and Uploads too slow in the client journal before tuning buffers.
 

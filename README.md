@@ -93,7 +93,11 @@ The screen and speaker switches are named after your own devices. These are exam
 | switch.turntable_show_on_nest_hub, _show_on_living_room_tv | On casts the display to that screen, off closes it |
 | switch.turntable_play_on_kitchen_speaker, _all_speakers | On plays the record on that speaker or group, off stops it |
 
-The switches close the page or stop the speaker after SCREEN_IDLE_MINUTES (15) without music, and turn themselves off when someone opens another app. Google TV closes every cast page after ten minutes, so the server opens it again while a record is playing. After a server restart only the devices whose switch was on are contacted. SCREENS lists the devices by name and address, so give them fixed addresses in the router. Anyone who can use the MQTT broker can use the switches. The web page itself stays read-only.
+The switches close the page or stop the speaker after SCREEN_IDLE_MINUTES (15) without music, and turn themselves off when someone opens another app. Google TV closes every cast page after ten minutes, so the server opens it again while a record is playing. After a server restart only the devices whose switch was on are contacted. One connection per device is kept while its switch is on. The log says `unreachable` when a device stops answering and `answers again` with the length of the outage. SCREENS lists the devices by name and address, so give them fixed addresses in the router. Anyone who can use the MQTT broker can use the switches. The web page itself stays read-only.
+
+### Opening the display by itself
+
+[examples/home-assistant/turntable.yaml](examples/home-assistant/turntable.yaml) is an optional Home Assistant package that turns on the switch when a record starts. Replace the entity names and the address at the top with your own. The page opens once per listening session, so closing it by hand keeps it closed. If the screen restarts or does not answer, the page opens once it works again. Its connectivity sensor records when the screen stopped taking cast connections. If that happens while the rest of the screen still works, unplug it for ten seconds.
 
 ### Playing on speakers
 
