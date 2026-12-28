@@ -57,8 +57,8 @@ Recover speaker playback after a server restart, measure Cast delay, show track 
 
 ## Development and releases
 
-- PowerShell 7, Go 1.22+, Python 3.11+, NumPy, tar. Run python -m unittest -v, python smoke.py --local and ./deploy.ps1 -CheckOnly. Use synthetic PCM and mock providers in tests. Never simulate a listen against real accounts. Keep Linux files LF.
-- If adding a runtime file, update deploy.ps1, package.ps1, Dockerfile, .dockerignore and the standalone install.sh. The Dockerfile fixes file permissions explicitly because a tar deployment once left app.py unreadable. Do not solve that by running as root.
+- PowerShell 7, Go 1.22+, Python 3.11+, NumPy, tar. ./check.ps1 runs the offline tests and the local probe. Use synthetic PCM and mock providers in tests. Never simulate a listen against real accounts. Keep Linux files LF.
+- If adding a runtime file, update package.ps1, Dockerfile, .dockerignore and the standalone install.sh. The Dockerfile fixes file permissions explicitly because a tar deployment once left app.py unreadable. Do not solve that by running as root.
 - .github/workflows/image.yml tests every push and pull request. main publishes ghcr.io :edge, a v* tag publishes that tag and :latest, for amd64 and arm64.
 - Release: tests pass, main is clean, create an annotated tag (git tag -a v1.1 -m "...") and push main and the tag. Do not move a published tag.
-- deploy.ps1 is the only deployment path in use. It builds on the server, keeps record-display:previous for rollback and updates the Portainer stack through its API. Never print the key or stack variables. Portainer's stack webhook was dropped because it returned HTTP 204 without redeploying (Portainer issue 11048).
+- deploy.ps1 moves the Portainer stack to a published version. It pulls and probes the image on the server, changes only the image line through Portainer's API and waits for a healthy container. Nothing is built on the server. Roll back by deploying the older version. Never print the key or stack variables. Portainer's stack webhook was dropped because it returned HTTP 204 without redeploying (Portainer issue 11048).

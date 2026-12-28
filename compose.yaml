@@ -1,11 +1,11 @@
 # Portainer stack "record-display". Paste into Stacks -> Add stack -> Web editor.
-# Build on the server first with docker build -t record-display:local ~/record-display
+# deploy.ps1 changes the version in the image line of the live stack.
 # Trusted LAN only. No shared network, tunnel hostname or router port forward.
 # Fill in the bare names under Environment variables in Portainer (see .env.example).
 # Create /docker/data/record-display for UID/GID 10001 before deploying (see README).
 services:
   record-display:
-    image: record-display:local
+    image: ghcr.io/jrdnrgrs/record-display:v1.0
     container_name: record-display
     restart: unless-stopped
     mem_limit: 512m

@@ -8,21 +8,27 @@ Addresses such as 192.0.2.10 in this file are placeholders. Replace them with yo
 
 v1.0 is in daily use: recognition, Last.fm, Discogs, the display, Home Assistant controls and Google Cast audio. [AGENTS.md](AGENTS.md) holds the design decisions, constraints and [proposed roadmap](AGENTS.md#roadmap) for anyone, human or agent, working on the code.
 
-GitHub Actions tests every push. It publishes `ghcr.io/<owner>/record-display` for amd64 and arm64: `edge` from `main`, and the version plus `latest` from a tag. The workflow needs no added secrets. compose.yaml still uses the image that `deploy.ps1` builds on the server, so publishing does not change a running installation.
+GitHub Actions tests every push. It publishes `ghcr.io/<owner>/record-display` for amd64 and arm64: `edge` from `main`, and the version plus `latest` from a tag. The workflow needs no added secrets. Publishing does not change a running installation. compose.yaml names an exact version, and `deploy.ps1` moves the stack to another one.
 
-`main` is the released line. Releases are annotated tags such as `v1.0`. `deploy.ps1` stamps the image with `git describe`, so a server deployed from a tag reports that tag in the label org.opencontainers.image.revision.
+`main` is the released line. Releases are annotated tags such as `v1.0`. Do not move a tag once it is published.
 
-## Updating the server from Windows
+## Updating the server
 
-For an existing Portainer stack, run this in PowerShell 7 from the project root. Requires key-based SSH to the server, Docker access there and the development tools below. Set DEPLOY_HOST (SSH alias or user@host), DEPLOY_URL and PORTAINER_URL in the desktop .env first.
+Each version is an image that GitHub Actions built from a tag. To release and deploy one:
 
 ```powershell
+./check.ps1
+git tag -a v1.1 -m "What changed"
+git push origin main v1.1
+# wait for the Image workflow to pass, then
 ./deploy.ps1
 ```
 
-The script builds the local helper, runs offline tests and a local API probe, then streams only the server build files over SSH. The server builds a candidate and runs an isolated smoke test without external networking or real data. Only after success does it tag the running image as record-display:previous and the candidate as record-display:local. No registry or manual archive copy is needed. Use `./deploy.ps1 -CheckOnly` to stop before SSH. With PORTAINER_API_KEY in the desktop .env, it then updates the Portainer stack over the LAN without pulling images or changing its settings and waits until the new image is running and healthy. It also restarts while a record is playing. The current song then starts over. The script leaves the old ~/record-display source tree untouched. Building manually there later could roll back changes.
+`deploy.ps1` takes the newest version tag, or the one you name, as in `./deploy.ps1 v1.0`. The server pulls that image and probes it without a network or real data while the old container keeps running. The script then changes only the image line of the Portainer stack and waits until the new container is healthy. Other edits made in Portainer are kept. A song that is playing starts over. `-CheckOnly` stops before the stack is changed.
 
-Without the key, update the stack in the Portainer editor with re-pull unchecked. Create the key in Portainer under My account, Access tokens. It has all of that account's permissions, so keep it private and only on the desktop. If stack settings changed, update the stack using compose.yaml and your existing settings, then verify it uses the new image. Check logs and /api/now before playing a record. The capture Pi requires no update for server changes. To roll back after a successful promotion, run `ssh your-server 'docker image tag record-display:previous record-display:local'` and recreate again.
+It needs PowerShell 7, key-based SSH to the server with Docker access, and four values in the desktop .env: DEPLOY_HOST (SSH alias or user@host), DEPLOY_URL, PORTAINER_URL and PORTAINER_API_KEY. Create the key in Portainer under My account, Access tokens. It has all of that account's permissions, so keep it private and only on the desktop. In a fork, change the image name in deploy.ps1 and compose.yaml.
+
+To roll back, deploy the older version by name. Without the script, edit the version in the image line in Portainer and update the stack. The capture Pi needs no update for server changes.
 
 ### Test an uncatalogued record
 
@@ -33,12 +39,10 @@ Without the key, update the stack in the Portainer editor with re-pull unchecked
 
 ## First deployment
 
-From the project folder on Windows, use PowerShell 7. Archives are built by `./package.ps1` and exclude local settings and recordings. Replace logins and addresses as needed.
+The server uses the published image. The capture client is copied as an archive built by `./package.ps1`. From the project folder on Windows, use PowerShell 7. Replace logins and addresses as needed.
 
 ```powershell
-$server = 'pi@192.0.2.10'
 $client = 'pi@capture-pi.local'
-scp ./bin/record-display-server.tar.gz "${server}:"
 scp ./bin/record-display-client.tar.gz "${client}:"
 python -c "import secrets; print(secrets.token_hex(32))"
 ```
@@ -47,14 +51,10 @@ Keep the generated CAPTURE_TOKEN private. Use that same value on both hosts. Onl
 
 ### Server via Portainer
 
-Use Portainer for deployment and updates. The Web editor uses a local image built on the server. No project .env file is needed on the server. SSH to the Pi after copying the archive above.
+Use Portainer for deployment and updates. No source code or .env file is needed on the server. Create the data directory there and check that the port is free.
 
 ```sh
-mkdir -p ~/record-display
-cd ~/record-display
-tar xzf ~/record-display-server.tar.gz
 sudo install -d -m 0750 -o 10001 -g 10001 /docker/data/record-display
-docker build -t record-display:local .
 ss -ltn 'sport = :8080'
 ```
 
@@ -64,7 +64,7 @@ The image runs as UID/GID 10001. Create the writable state directory before depl
 2. Under **Environment variables**, set DATA_BASE_PATH=/docker/data, TZ to your time zone and GATE_DB for your turntable (see [First record](#first-record)). Fill in the remaining names from compose.yaml, or load a local .env. Verify **CAPTURE_TOKEN** is present. Older files may lack it. Use the same random 64-character hex value on the capture Pi. Reuse an existing token if configured.
 3. Confirm DISCOGS_USER and optional DISCOGS_TOKEN. Leave LASTFM_SESSION blank for a local-only test or set all three Last.fm values for real plays. GATE_DB defaults to -48. DEVICE belongs on the capture Pi. HOST and PORT from a desktop .env are ignored.
 4. If the port check above shows an existing listener, change the host side of 8080:8080 in the stack to a free port and update the capture Pi and browser URLs. The container listens internally on 8080.
-5. Deploy with image pulling disabled. Check **Containers → record-display → Logs** and open http://192.0.2.10:8080/. Expect **Capture offline** until the capture Pi connects. The health check measures HTTP availability independently of capture.
+5. Deploy. Check **Containers → record-display → Logs** and open http://192.0.2.10:8080/. Expect **Capture offline** until the capture Pi connects. The health check measures HTTP availability independently of capture.
 
 ## Home Assistant
 
@@ -108,11 +108,11 @@ actions:
 
 The current 8080:8080 mapping publishes on all host interfaces. Use 192.0.2.10:8080:8080 to bind only to that LAN address. Leave it on its own default bridge, off any network shared with a tunnel or reverse proxy. No tunnel hostname, router port forward or host networking is needed. Other LAN services can read `/api/now`, `/api/history` and `/api/records` at that same address. History returns the last eight qualifying plays and records the last eight different albums.
 
-For code updates, transfer and extract the new archive, repeat the Docker build and recreate the container in Portainer with pulling disabled. For Compose or variable changes, edit the stack and update it. Reuse the same data directory.
+For code updates see [Updating the server](#updating-the-server). For Compose or variable changes, edit the stack and update it. Reuse the same data directory.
 
-If Python reports `Permission denied` opening `/app/app.py`, check the image independently of the stack with `docker run --rm --network none --read-only record-display:local python3 app.py --help`. The Dockerfile sets file modes explicitly and checks startup as UID 10001 during the build. Rebuild from the updated archive and recreate the container with pulling disabled. If the image passes but the container still fails, compare their image IDs and check for unexpected mounts over /app. Changing /data permissions cannot fix access to /app.
+To check an image independently of the stack, run `docker run --rm --network none --read-only <image> python3 app.py --help`. If the image passes but the container fails, look for unexpected mounts over /app and check the ownership of the data directory.
 
-**CLI alternative** — After building the image, configure .env beside compose.yaml with permissions 0600, then run `docker compose config --quiet` and `docker compose up -d --pull never`. Use only one deployment method per installation.
+**CLI alternative** — Configure .env beside compose.yaml with permissions 0600, then run `docker compose config --quiet` and `docker compose up -d`. Use only one deployment method per installation.
 
 ### Capture Pi
 
