@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import services
+import stats
 from listener import History, Listener, level
 
 
@@ -27,6 +28,8 @@ def server(listener, host, port, source=None, tap=None):
     # Open displays compare this and reload themselves after an update.
     revision = hashlib.sha256(html).hexdigest()[:12]
     html = html.replace(b"{{revision}}", revision.encode())
+
+    stats_html = (services.ROOT / "stats.html").read_bytes()
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -47,6 +50,11 @@ def server(listener, host, port, source=None, tap=None):
         def do_GET(self):
             if self.path in ("/", "/status"):
                 data, mime = html, "text/html"
+            elif self.path == "/stats":
+                data, mime = stats_html, "text/html"
+            elif self.path == "/api/stats":
+                found = stats.summary(listener.history.all(), os.getenv("DISCOGS_USER"))
+                data, mime = json.dumps(found).encode(), "application/json"
             elif self.path == "/api/now":
                 snapshot = dict(
                     listener.snapshot,

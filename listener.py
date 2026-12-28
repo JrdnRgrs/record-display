@@ -45,6 +45,14 @@ class History:
                 )
             ]
 
+    def all(self):
+        """Every qualifying play, oldest first."""
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT started,song FROM plays ORDER BY started,id"
+            ).fetchall()
+        return [(started, json.loads(song)) for started, song in rows]
+
     def status(self, ident):
         with self.lock:
             row = self.db.execute(

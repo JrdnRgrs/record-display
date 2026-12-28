@@ -12,7 +12,7 @@ fi
 usermod -a -G audio "$name"
 install -d -m 750 -o "$name" -g "$name" /var/lib/record-display
 install -d "$app" "$app/bin"
-install -m 644 app.py album.py services.py listener.py index.html thirdparty/signature/LICENSE "$app/"
+install -m 644 app.py album.py services.py listener.py stats.py index.html stats.html thirdparty/signature/LICENSE "$app/"
 install -m 755 bin/fingerprint "$app/bin/"
 if [ ! -e "$app/.env" ]; then
     install -m 640 -o root -g "$name" .env.example "$app/.env"

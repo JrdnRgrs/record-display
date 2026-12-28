@@ -16,9 +16,9 @@ try {
     $env:GOARCH = 'arm'
     $env:GOARM = '6'
     go build -trimpath -ldflags '-s -w' -o bin/fingerprint .
-    tar -czf bin/record-display-armv6.tar.gz app.py album.py listener.py services.py index.html bin/fingerprint .env.example record-display.service install.sh thirdparty/signature/LICENSE README.md
+    tar -czf bin/record-display-armv6.tar.gz app.py album.py listener.py services.py stats.py index.html stats.html bin/fingerprint .env.example record-display.service install.sh thirdparty/signature/LICENSE README.md
     tar -czf bin/record-display-client.tar.gz -C client capture.py client.env.example record-display-client.service install.sh uninstall.sh
-    tar -czf bin/record-display-server.tar.gz Dockerfile .dockerignore compose.yaml go.mod fingerprint.go thirdparty/signature app.py album.py ingest.py listener.py home.py stream.py services.py index.html .env.example README.md
+    tar -czf bin/record-display-server.tar.gz Dockerfile .dockerignore compose.yaml go.mod fingerprint.go thirdparty/signature app.py album.py ingest.py listener.py home.py stream.py services.py stats.py index.html stats.html .env.example README.md
     Get-FileHash bin/record-display-client.tar.gz, bin/record-display-server.tar.gz
 } finally {
     foreach ($key in $old.Keys) {

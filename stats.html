@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer"><meta name="theme-color" content="#111111">
+<title>Listening history</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+html{background:#111;color-scheme:dark}
+body{margin:0;position:relative;isolation:isolate;overflow-x:hidden}
+.page{max-width:1040px;margin:auto;padding:calc(20px + env(safe-area-inset-top)) 20px calc(56px + env(safe-area-inset-bottom))}
+body{color:#fff;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:inherit;text-underline-offset:.25em;text-decoration:underline #ffffff70}
+nav{display:flex;gap:20px;font-size:15px}nav a{padding:6px 0}
+h1{margin:28px 0 0;font-size:clamp(30px,6vw,46px);line-height:1.08;letter-spacing:-.025em;text-wrap:balance}
+h2{margin:0;font-size:24px;letter-spacing:-.02em;line-height:1.2}
+p{margin:0}.quiet{color:#ffffffb8}.small{font-size:14px}
+section{margin-top:52px;scroll-margin-top:16px}
+.head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px;min-height:44px;margin-bottom:14px}
+button{font:inherit;color:#fff;background:#ffffff1c;border:0;border-radius:99px;min-height:44px;padding:8px 18px;cursor:pointer}
+button:hover:not(:disabled){background:#ffffff30}button:disabled{opacity:.35;cursor:default}
+button[aria-pressed=true]{background:#fff;color:#111}
+:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.meter{height:8px;margin:18px 0 10px;border-radius:4px;background:#ffffff24;overflow:hidden}
+.meter i{display:block;height:100%;min-width:4px;border-radius:0 4px 4px 0;background:#fff}
+img{display:block;object-fit:cover;background:#ffffff14}
+
+/* The jacket colours the top of the page, as on the display. Drawn once per jacket. */
+.wash{position:absolute;inset:0 0 auto;height:min(900px,130vh);z-index:-1;overflow:hidden;-webkit-mask:linear-gradient(#000 45%,transparent);mask:linear-gradient(#000 45%,transparent)}
+.wash canvas{width:100%;height:100%;display:block;opacity:0;transition:opacity .7s}.wash .on{opacity:1}
+@media(prefers-reduced-motion:reduce){.wash canvas{transition:none}}
+.pick{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:32px;align-items:center}
+.pick img{width:100%;aspect-ratio:1;box-shadow:0 0 40px #0007}
+.pick h3{margin:6px 0 4px;font-size:clamp(26px,4vw,38px);line-height:1.1;letter-spacing:-.022em;overflow-wrap:anywhere;text-wrap:balance}
+.pick .artist{font-size:20px;font-weight:500}.pick button{margin-top:22px;background:#fff;color:#111;font-weight:600}
+.pick button:hover{background:#ddd!important}
+@media(max-width:620px){.pick{grid-template-columns:1fr;gap:18px}}
+
+.calendar{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:32px;align-items:start}
+@media(max-width:760px){.calendar{grid-template-columns:1fr;gap:20px}}
+.week,.month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.week{margin-bottom:6px;font-size:13px;color:#ffffffa8;text-align:center}
+.day{position:relative;aspect-ratio:1;min-height:0;padding:0;border-radius:3px;background:#ffffff0d;overflow:hidden;font-size:14px;color:#ffffffa8;text-align:left}
+.day img{position:absolute;inset:0;width:100%;height:100%}
+.day span{position:absolute;left:0;top:0;padding:1px 6px 2px;border-radius:0 0 4px 0}
+.day b{position:absolute;right:0;bottom:0;padding:1px 6px 2px;border-radius:4px 0 0 0;font-weight:600}
+button.day{color:#fff;border-radius:3px}button.day span,button.day b{background:#000c}
+button.day[aria-pressed=true]{background:none}button.day[aria-pressed=true]:after{content:"";position:absolute;inset:0;border:3px solid #fff;border-radius:3px}
+.day.today:not(button){box-shadow:inset 0 0 0 1px #ffffff80;color:#fff}
+.flip{display:flex;gap:8px}.flip button{width:44px;padding:0}
+
+ul,ol{list-style:none;margin:0;padding:0}
+.records>li{border-top:1px solid #ffffff24}
+summary{display:flex;align-items:center;gap:14px;padding:10px 0;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary img{width:56px;height:56px;flex:none}
+summary div{min-width:0;flex:1;overflow-wrap:anywhere}summary strong{display:block;font-weight:600;line-height:1.3}
+summary .count{flex:none;text-align:right;font-variant-numeric:tabular-nums}
+.inside{padding:0 0 18px 70px}
+.songs li{display:flex;justify-content:space-between;gap:16px;padding:3px 0}.songs span:last-child{flex:none;color:#ffffffa8;font-variant-numeric:tabular-nums}
+.inside h4,.played h4{margin:12px 0 2px;font-size:15px}.played h4:first-child{margin-top:0}
+.artists li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 16px;padding:9px 0}
+.artists span{font-variant-numeric:tabular-nums}
+.artists i{grid-column:1/-1;height:6px;border-radius:0 4px 4px 0;background:#ffffffd0}
+.two{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:0 48px}
+@media(max-width:760px){.two{grid-template-columns:1fr}}
+.rest summary{font-weight:600;min-height:44px}.rest summary:before{content:"+";width:1em;font-size:22px;font-weight:400}.rest[open] summary:before{content:"\2212"}
+.rest ul{columns:2 320px;column-gap:48px}.rest li{padding:5px 0;break-inside:avoid;overflow-wrap:anywhere}
+.more{margin-top:12px}.note{margin:-6px 0 16px}
+</style></head>
+<body>
+<div class="wash" aria-hidden="true"><canvas id="wash" width="128" height="80"></canvas></div>
+<div class="page">
+<nav><a href="/">Now playing</a><a href="/status">Status</a></nav>
+<main>
+ <h1 id="headline">Loading your history</h1>
+ <div class="meter" id="meter" hidden><i></i></div>
+ <p class="quiet" id="since"></p>
+
+ <section id="pick" class="pick" hidden>
+  <img id="cover" alt="">
+  <div><p class="quiet">Not played since logging began</p><h3 id="album"></h3><p class="artist" id="artist"></p>
+   <p class="quiet" id="about"></p><button id="another">Pick another</button></div>
+ </section>
+
+ <section id="days" hidden>
+  <div class="head"><h2 id="month"></h2>
+   <div class="flip"><button id="back" aria-label="Previous month">&#8592;</button><button id="on" aria-label="Next month">&#8594;</button></div></div>
+  <div class="calendar"><div><div class="week" aria-hidden="true"></div><div class="month" id="grid"></div></div>
+   <div class="played" id="played" aria-live="polite"></div></div>
+ </section>
+
+ <div class="two" id="lists" hidden>
+  <section><div class="head"><h2>Records</h2>
+    <div class="flip" id="order"><button data-by="most" aria-pressed="true" style="width:auto;padding:8px 16px">Most played</button><button data-by="last" aria-pressed="false" style="width:auto;padding:8px 16px">Latest</button></div></div>
+   <ul class="records" id="records"></ul></section>
+  <section><div class="head"><h2>Artists</h2></div><ul class="artists" id="artists"></ul></section>
+ </div>
+
+ <section id="dormant" hidden><div class="head"><h2>Not played for six months</h2></div><ul class="records"></ul></section>
+ <section id="others" hidden><div class="head"><h2>Not matched to your collection</h2></div>
+  <p class="quiet note">Named as the recognition service reported them. One box set can appear as several albums.</p><ul class="records"></ul></section>
+ <section id="rest" hidden><details class="rest"><summary></summary><ul></ul></details></section>
+</main>
+</div>
+<script>
+const el=id=>document.getElementById(id)
+const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n}
+const many=(n,one)=>`${n.toLocaleString('en-US')} ${one}${n===1?'':'s'}`
+/* Dates arrive as local text from the server, so the viewer's time zone never matters. */
+const date=(d,o)=>new Date(d.slice(0,10)+'T00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',...o})
+const long=d=>date(d,{month:'long',day:'numeric',year:d.slice(0,4)===data.today.slice(0,4)?undefined:'numeric'})
+const clock=w=>{const h=+w.slice(11,13);return `${h%12||12}:${w.slice(14,16)} ${h<12?'AM':'PM'}`}
+const safe=u=>u?.startsWith('https://')?u:''
+function picture(r,small=true){
+ const i=new Image();i.alt='';i.loading='lazy'
+ const u=safe(small&&r.thumb||r.art);if(u)i.src=u
+ return i
+}
+const name=r=>r.album||'Album unknown'
+let data
+
+function songs(plays){
+ const list=make('ol',null,'songs')
+ for(const p of plays){const li=make('li');li.append(make('span',p[2]),make('span',clock(p[0])));list.append(li)}
+ return list
+}
+function row(r){
+ const li=make('li'), box=make('details'), sum=make('summary'), text=make('div'), count=make('div',null,'count')
+ text.append(make('strong',name(r)),make('span',r.artist,'quiet small'))
+ count.append(make('div',many(r.days,'day')),make('div',many(r.songs,'song'),'quiet small'))
+ count.style.flex='none'
+ sum.append(picture(r),text,count);box.append(sum);li.append(box)
+ box.addEventListener('toggle',()=>{
+  if(!box.open||box.children.length>1)return
+  const inside=make('div',null,'inside'), days=new Map()
+  for(const p of data.plays)if(p[1]===r.at){const d=p[0].slice(0,10);days.has(d)?days.get(d).push(p):days.set(d,[p])}
+  for(const [d,plays] of [...days].reverse())inside.append(make('h4',long(d)),songs(plays))
+  if(r.matched)inside.append(make('p',`${many(r.matched,'song')} matched to this record by album title, because no exact pressing was saved.`,'quiet small more'))
+  if(r.editions)inside.append(make('p',`You own ${r.editions} editions, and it is not known which one played.`,'quiet small more'))
+  if(r.release){const a=make('a','View on Discogs','small');a.href='https://www.discogs.com/release/'+r.release;a.target='_blank';a.rel='noreferrer';const p=make('p',null,'more');p.append(a);inside.append(p)}
+  box.append(inside)
+ })
+ return li
+}
+const most=(a,b)=>b.days-a.days||b.songs-a.songs||b.last.localeCompare(a.last), latest=(a,b)=>b.last.localeCompare(a.last)
+/* Long lists open in steps, so years of history stay quick on a phone. */
+function fill(list,rows,draw,step=12){
+ list.replaceChildren(...rows.slice(0,step).map(draw))
+ list.parentElement.querySelector(':scope>.show')?.remove()
+ if(rows.length>step){
+  const b=make('button',`Show all ${rows.length}`,'more show');b.onclick=()=>fill(list,rows,draw,Infinity);list.after(b)
+ }
+}
+
+function paint(img){
+ const canvas=el('wash'), c=canvas.getContext('2d'), w=canvas.width, h=canvas.height
+ c.globalAlpha=1;c.drawImage(img,0,(h-w)/2,w,w)
+ const copy=document.createElement('canvas');copy.width=w;copy.height=h
+ const p=copy.getContext('2d')
+ for(const r of [1,2,3,4,6,8,6,4,3,2,1,1]){ // the same cheap blur as index.html
+  p.drawImage(canvas,0,0)
+  ;[[-r,-r],[r,-r],[-r,r],[r,r]].forEach(([x,y],i)=>{c.globalAlpha=1/(i+1);c.drawImage(copy,x,y)})
+ }
+ c.globalAlpha=1;c.fillStyle='#0000009c';c.fillRect(0,0,w,h);canvas.classList.add('on')
+}
+let last=-1
+function pick(){
+ const all=data.unplayed;let n
+ do n=Math.floor(Math.random()*all.length);while(n===last&&all.length>1)
+ last=n
+ const r=all[n], u=safe(r.art)
+ if(u)el('cover').src=u;else el('cover').removeAttribute('src')
+ el('cover').alt=r.album+' cover'
+ el('album').textContent=r.album;el('artist').textContent=r.artist
+ el('about').textContent=[r.year&&`Pressed in ${r.year}`,r.added&&`added to Discogs in ${date(r.added,{month:'long',year:'numeric'})}`].filter(Boolean).join(', ').replace(/^a/,'A')
+}
+
+let month, chosen
+function calendar(){
+ const days=new Map()
+ for(const p of data.plays){const d=p[0].slice(0,10);if(d.startsWith(month))days.has(d)?days.get(d).push(p):days.set(d,[p])}
+ const [y,m]=month.split('-').map(Number), lead=new Date(Date.UTC(y,m-1,1)).getUTCDay(), size=new Date(Date.UTC(y,m,0)).getUTCDate()
+ el('month').textContent=date(month+'-01',{month:'long',year:'numeric'})
+ el('back').disabled=month<=data.since.slice(0,7);el('on').disabled=month>=data.today.slice(0,7)
+ if(!days.has(chosen))chosen=[...days.keys()].pop()
+ const cells=Array.from({length:lead},()=>make('div'))
+ for(let n=1;n<=size;n++){
+  const d=`${month}-${String(n).padStart(2,'0')}`, plays=days.get(d), cell=make(plays?'button':'div',null,'day'+(d===data.today?' today':''))
+  if(plays){
+   const tally=new Map();for(const p of plays)tally.set(p[1],(tally.get(p[1])||0)+1)
+   const top=[...tally].sort((a,b)=>b[1]-a[1])[0][0]
+   cell.append(picture(data.records[top]),make('span',n))
+   if(tally.size>1)cell.append(make('b','+'+(tally.size-1)))
+   cell.setAttribute('aria-pressed',d===chosen)
+   cell.setAttribute('aria-label',`${long(d)}, ${many(tally.size,'record')}, ${many(plays.length,'song')}`)
+   cell.title=`${many(tally.size,'record')}, ${many(plays.length,'song')}`
+   cell.onclick=()=>{chosen=d;calendar();el('grid').querySelector('[aria-pressed=true]').focus()}
+  }else cell.append(make('span',n))
+  cells.push(cell)
+ }
+ el('grid').replaceChildren(...cells)
+ const side=el('played');side.replaceChildren()
+ const plays=days.get(chosen)
+ if(!plays)return side.append(make('p','No songs logged this month.','quiet'))
+ side.append(make('h4',date(chosen,{weekday:'long',month:'long',day:'numeric'})))
+ let at=null, group
+ for(const p of plays){
+  if(p[1]!==at){
+   at=p[1];const r=data.records[at];group=[]
+   const box=make('details'), sum=make('summary'), text=make('div')
+   text.append(make('strong',name(r)),make('span',r.artist,'quiet small'))
+   const count=make('span','', 'quiet small');sum.append(picture(r),text,count);box.append(sum);side.append(box)
+   box.group=group;box.count=count
+  }
+  group.push(p)
+ }
+ for(const box of side.querySelectorAll('details')){box.count.textContent=many(box.group.length,'song');const i=make('div',null,'inside');i.append(songs(box.group));box.append(i)}
+}
+function flip(by){
+ const [y,m]=month.split('-').map(Number);month=new Date(Date.UTC(y,m-1+by,1)).toISOString().slice(0,7);calendar()
+}
+
+function render(){
+ data.records.forEach((r,i)=>r.at=i)
+ const c=data.collection, days=new Set(data.plays.map(p=>p[0].slice(0,10))).size
+ el('headline').textContent=!data.plays.length?'No songs logged yet':c?`${c.played.toLocaleString('en-US')} of ${many(c.total,'record')} played`:`${many(data.plays.length,'song')} logged`
+ if(c&&data.plays.length){el('meter').hidden=false;el('meter').firstElementChild.style.width=100*c.played/c.total+'%'}
+ el('since').textContent=data.plays.length?`Since ${long(data.since)}, when logging began. ${many(data.plays.length,'song')} on ${many(days,'day')}.`+(c?.unsure?` ${many(c.unsure,'more edition')} may have been played, because you own more than one of the same album.`:'')
+  :'Songs appear here once enough of them has played to count as a listen.'
+ if(data.unplayed.length){el('pick').hidden=false;pick()}
+ if(data.unplayed.length&&data.plays.length){
+  el('rest').hidden=false
+  const box=el('rest').querySelector('details');box.querySelector('summary').textContent=`All ${many(data.unplayed.length,'record')} with no logged play`
+  box.addEventListener('toggle',()=>{
+   const list=box.querySelector('ul');if(!box.open||list.children.length)return
+   list.append(...data.unplayed.toSorted((a,b)=>a.artist.replace(/^the /i,'').localeCompare(b.artist.replace(/^the /i,''))||a.album.localeCompare(b.album)).map(r=>{const li=make('li',r.album);li.append(' ',make('span',r.artist,'quiet small'));return li}))
+  })
+ }
+ if(!data.plays.length)return
+ el('days').hidden=el('lists').hidden=false
+ document.querySelector('.week').append(...['S','M','T','W','T','F','S'].map(d=>make('div',d)))
+ month=data.plays.at(-1)[0].slice(0,7);calendar()
+ // Without a Discogs collection there is nothing to match against, so list everything.
+ const mine=c?data.records.filter(r=>r.owned):data.records, others=c?data.records.filter(r=>!r.owned):[], dormant=mine.filter(r=>r.dormant)
+ const order=by=>{for(const b of el('order').children)b.setAttribute('aria-pressed',b.dataset.by===by);fill(el('records'),mine.toSorted(by==='most'?most:latest),row)}
+ el('order').onclick=e=>{if(e.target.dataset.by)order(e.target.dataset.by)};order('most')
+ if(!mine.length)el('records').append(make('li','None of the logged songs matched your collection.','quiet'))
+ const top=data.artists[0].songs
+ fill(el('artists'),data.artists,a=>{const li=make('li'), bar=make('i');bar.style.width=100*a.songs/top+'%';li.title=`${many(a.records,'record')} on ${many(a.days,'day')}`;li.append(make('strong',a.name),make('span',many(a.songs,'song'),'quiet'),bar);return li})
+ for(const [id,rows,by] of [['dormant',dormant,(a,b)=>a.last.localeCompare(b.last)],['others',others,most]])if(rows.length){el(id).hidden=false;fill(el(id).querySelector('ul'),rows.toSorted(by),row)}
+}
+el('cover').onload=()=>paint(el('cover'));el('another').onclick=pick;el('back').onclick=()=>flip(-1);el('on').onclick=()=>flip(1)
+fetch('/api/stats').then(r=>{if(!r.ok)throw Error(r.status);return r.json()}).then(d=>{data=d;render()}).catch(e=>{
+ console.warn(e);if(!data){el('headline').textContent='History is unavailable';el('since').textContent='The server did not answer. Reload the page to try again.'}
+})
+</script></body></html>

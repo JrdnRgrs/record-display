@@ -13,7 +13,7 @@ Dependable vinyl identification, consistent album art and accurate Last.fm histo
 - Two hosts. The capture Pi can be an ARMv6 Zero W, which official Docker packages no longer support, so it runs one systemd unit with only the Python standard library and alsa-utils. The server runs one container.
 - client/capture.py posts one second per persistent HTTP/1.1 request to /api/audio: 48 kHz stereo signed little-endian 16-bit PCM, 192000 bytes/s. Empty bodies advance silence. One active sender, token required. Connection loss clears stale recognition, filter and album state. Never replay old audio on reconnect. Recording runs in its own thread with up to 12 seconds in memory, because the largest ALSA buffer of a cheap USB interface (about 2 seconds) is shorter than some Wi-Fi stalls.
 - The container runs as UID/GID 10001 with a read-only root and /data for SQLite and caches. Preserve /data through updates. HTTP is unencrypted and the read side is unauthenticated, so it belongs on a trusted LAN only. Do not publish it through a tunnel, including /listen.wav.
-- app.py serve starts HTTP, sync and maintenance. ingest.py low-pass filters stereo and converts to 16 kHz mono for listener.py. Each tick is one second. Keep network work off the capture handler. services.py handles providers, catalog and cache, fingerprint.go processes a rolling 12-second window, album.py tracks record context, home.py talks to Home Assistant, stream.py serves the live audio, index.html polls every two seconds. Keep identify --file, sync, auth, demo, meter and the standalone run command working. test-lastfm really sends Now Playing. It is not an offline check.
+- app.py serve starts HTTP, sync and maintenance. ingest.py low-pass filters stereo and converts to 16 kHz mono for listener.py. Each tick is one second. Keep network work off the capture handler. services.py handles providers, catalog and cache, fingerprint.go processes a rolling 12-second window, album.py tracks record context, home.py talks to Home Assistant, stream.py serves the live audio, stats.py summarizes the history, index.html polls every two seconds. Keep identify --file, sync, auth, demo, meter and the standalone run command working. test-lastfm really sends Now Playing. It is not an offline check.
 - Shazam is an unofficial online dependency. Only a fingerprint is sent. No raw audio is uploaded to recognition providers or archived. Preserve thirdparty/signature/LICENSE.
 
 ## Recognition and data decisions
@@ -34,18 +34,20 @@ Dependable vinyl identification, consistent album art and accurate Last.fm histo
 - stream.Tap gives each listener its own bounded queue, so a stuck speaker cannot block capture. Speakers and groups are found by asking SPEAKER_HOSTS directly over mDNS, because multicast does not reach a bridged container and group ports change. Casting to a group that contains a screen closes the display there, and the first attempt can fail, so the server tries twice.
 - Skips on a speaker: compare the time with overrun and Uploads too slow in the client journal before tuning buffers.
 
+## Listening history
+
+- stats.py builds /api/stats from listener.History.all and the saved collection file, never from the network. The parsed collection is kept until the background sync replaces the file. stats.html fetches it once and does not poll. Keep this work off index.html and Cast devices.
+- Count each qualifying play once regardless of Last.fm status. Rank records by days played, then songs. Use the release ID for pressing-level counts. Never imply "never played", only "not played since logging began". Do not derive minutes from start times or printed lengths.
+- A play without a release joins a record only when exactly one release has the same artist and album, and the page says so. Several possible editions stay unattributed and are left out of the suggestions. Everything else is listed as not matched to the collection.
+- Day and time are formatted on the server in its TZ, so daylight saving and the viewer's time zone do not matter.
+
 ## Roadmap
 
-Reliability comes first. Neither feature below is started.
+Reliability comes first. Nothing below is started.
 
-### Listening statistics
+### Listening statistics, next steps
 
-The useful question for a large collection is "What have I been neglecting?" Start with a separate read-only page such as /stats. Keep queries, charts and extra polling off the now-playing page and Cast devices.
-
-- First slice: most played artists and records, last played, individual record history and a calendar of listens by local day. A qualifying track is not a full album spin. Decide how to group side flips, pauses and replays before claiming album sessions.
-- Collection view: share of releases played since tracking began, records with no logged play, records not played for six months and a random pick from the neglected ones. Never imply "never played". Account for new records and gaps in tracking.
-- Use the full plays table through listener.History. /api/history and /api/records are short extracts. Count each qualifying play once regardless of Last.fm status. Use the Discogs release ID for pressing-level counts and keep unowned and ambiguous matches visible separately. Older plays can lack metadata.
-- The database has no final heard duration. Do not derive exact minutes from start times or printed lengths. Label estimates, or start measuring with a backwards-compatible migration.
+The first version is /stats, see below. Ideas: filter the suggestion by genre or decade, a yearly summary, measured listening time with a backwards-compatible migration, grouping of songs into album sessions. Decide how to treat side flips, pauses and replays before claiming album sessions.
 
 ### Learned local fingerprints
 

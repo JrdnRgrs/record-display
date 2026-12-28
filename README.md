@@ -66,6 +66,16 @@ The image runs as UID/GID 10001. Create the writable state directory before depl
 4. If the port check above shows an existing listener, change the host side of 8080:8080 in the stack to a free port and update the capture Pi and browser URLs. The container listens internally on 8080.
 5. Deploy. Check **Containers → record-display → Logs** and open http://192.0.2.10:8080/. Expect **Capture offline** until the capture Pi connects. The health check measures HTTP availability independently of capture.
 
+## Listening history
+
+`/stats` answers "What have I been neglecting?" Open it from the History link on a phone or desktop. The link is hidden on Cast devices. The page shows how much of the Discogs collection has been played, a random record with no logged play, a calendar, the most played records and artists, and the history of each record. Records last played six months ago or more get their own list once there is enough history.
+
+* Everything comes from plays.sqlite and the saved collection. Opening the page contacts neither Discogs nor Last.fm. Jackets load from their usual hosts.
+* One play is one song that qualified, whether or not Last.fm accepted it. Records are ranked by the number of days they were played, then by songs, because a side flip, a pause and a replay cannot be told apart reliably. No listening time is shown, since it is not recorded.
+* "Not played" always means since logging began. The added date is when the record was entered in Discogs.
+* A play saved without an exact pressing counts for a record only if one release in the collection has the same artist and album. The record says how many songs were matched this way. If several editions fit, none is counted and all are left out of the suggestions.
+* Anyone on the LAN can read the page and `/api/stats`.
+
 ## Home Assistant
 
 home.py publishes the turntable to the MQTT broker. Home Assistant finds it by itself and creates one device named Turntable. Nothing is configured in Home Assistant, so this repository is the only place the entities are defined. Set MQTT_USER and MQTT_PASSWORD in the Portainer stack. Set MQTT_HOST, SCREENS, SCREEN_URL, SPEAKERS and SPEAKER_HOSTS there too, in the format shown in .env.example. Without MQTT_HOST all of this is off.
@@ -168,7 +178,7 @@ The server filters and downsamples to 16 kHz mono in memory. Only the fingerprin
 * For three minutes after a confirmed Discogs track, an albumless result by another artist with a title absent from that record needs three consistent matches if the record has an expected successor. This applies to gapless transitions, short and long gaps, and side flips. The display and Last.fm receive no title from this hold. During a gapless change the previous track stays on screen until the new one is confirmed. Check pending_change_hits in /api/now and the position and expected title in logs. This can delay a genuine switch. A listed track can trigger a confirmation check after 12 seconds. A MusicBrainz HTTP 503 gets one early retry after 30 seconds unless the server provides a longer numeric Retry-After.
 * The log includes recognition results, conflicts, credited seconds, duration decisions, play IDs and submission outcomes. Last.fm durations with a conflicting artist or version title are discarded. Audio and credentials stay out of logs.
 * A play is saved once per continuous match after half the track duration or 240 seconds, whichever is sooner. The length printed for a uniquely matched track on the Discogs pressing comes first. Last.fm is the fallback because its lengths can belong to live or extended versions. Known tracks of 30 seconds or less are excluded. Unknown durations use a **90-second heuristic**. Time is estimated from active seconds between matching windows. The start is the first matching window's start, not an exact needle drop. Skips and bad matches can distort it.
-* /data/plays.sqlite stores qualifying plays. Local-only listens stay local. Enabled scrobbles are queued before transmission and retried once per minute on failures, including after restart. An explicit Last.fm rejection is marked ignored. A lost acknowledgement can result in a retry with the same timestamp. The Recent plays button shows the latest eight and their status. If recognition itself is offline there is no recording to backfill.
+* /data/plays.sqlite stores qualifying plays. Local-only listens stay local. Enabled scrobbles are queued before transmission and retried once per minute on failures, including after restart. An explicit Last.fm rejection is marked ignored. A lost acknowledgement can result in a retry with the same timestamp. /status shows the latest eight and their status, /stats all of them. If recognition itself is offline there is no recording to backfill.
 
 ## Development
 

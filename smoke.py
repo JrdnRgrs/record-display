@@ -44,6 +44,8 @@ def probe(port, token):
         assert json.loads(request("/api/now"))["state"] == "Standby"
         assert json.loads(request("/api/history")) == []
         assert json.loads(request("/api/records")) == []
+        assert b"html" in request("/stats")
+        assert json.loads(request("/api/stats"))["plays"] == []
         print("HTTP, stereo ingest, silence and history passed")
     finally:
         conn.close()
