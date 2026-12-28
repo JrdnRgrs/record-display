@@ -135,7 +135,7 @@ function row(r){
   const inside=make('div',null,'inside'), days=new Map()
   for(const p of data.plays)if(p[1]===r.at){const d=p[0].slice(0,10);days.has(d)?days.get(d).push(p):days.set(d,[p])}
   for(const [d,plays] of [...days].reverse())inside.append(make('h4',long(d)),songs(plays))
-  if(r.matched)inside.append(make('p',`${many(r.matched,'song')} matched to this record by album title, because no exact pressing was saved.`,'quiet small more'))
+  if(r.matched)inside.append(make('p',`${many(r.matched,'song')} matched to this record by album or song title, because no exact pressing was saved.`,'quiet small more'))
   if(r.editions)inside.append(make('p',`You own ${r.editions} editions, and it is not known which one played.`,'quiet small more'))
   if(r.release){const a=make('a','View on Discogs','small');a.href='https://www.discogs.com/release/'+r.release;a.target='_blank';a.rel='noreferrer';const p=make('p',null,'more');p.append(a);inside.append(p)}
   box.append(inside)

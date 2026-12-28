@@ -159,11 +159,10 @@ class Context:
         """Seconds printed for this track on the matched pressing, or 0."""
         if not self.release or song.get("release") != self.release:
             return 0
-        title = services.track_key(song["title"])
-        rows = [t for t in self.tracks if services.track_key(t["title"]) == title]
-        if not title or len(rows) != 1:
+        rows = services.listed(self.tracks, song["title"])
+        if len(rows) != 1:
             return 0
-        return seconds(rows[0].get("duration"))
+        return seconds(self.tracks[rows[0]].get("duration"))
 
     def record(self, song, hits):
         """The LP on the platter, for display only. Survives gaps between songs."""
@@ -172,12 +171,7 @@ class Context:
         at, playing = self.at, bool(song) and hits >= 2
         if song and not playing and services.normalize(song["artist"]) == self.artist:
             # A provisional title is believable when this record lists it.
-            title = services.track_key(song["title"])
-            found = [
-                i
-                for i, row in enumerate(self.tracks)
-                if title and services.track_key(row["title"]) == title
-            ]
+            found = services.listed(self.tracks, song["title"])
             if len(found) == 1:
                 at, playing = found[0], True
         side = side_of(self.tracks[at]) if at is not None else None
@@ -312,11 +306,7 @@ class Context:
                 self.retry = tick + delay
 
         position = side = expected = None
-        indices = [
-            i
-            for i, t in enumerate(self.tracks)
-            if services.track_key(t["title"]) == services.track_key(song["title"])
-        ]
+        indices = services.listed(self.tracks, song["title"])
         if len(indices) == 1:
             index = indices[0]
             position = self.tracks[index].get("position") or None

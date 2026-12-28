@@ -57,19 +57,53 @@ def local(stamp):
     return time.strftime("%Y-%m-%d %H:%M", time.localtime(stamp))
 
 
+def _same_artist(index, artist):
+    return {rid for (name, _), rids in index.items() if name == artist for rid in rids}
+
+
+def _album(song):
+    return services.normalize(song["artist"]), services.album_key(
+        (song.get("album") or "").strip()
+    )
+
+
+def prepare(plays, user):
+    """Runs after a background sync. Fetch the tracklists that summary() needs to
+    recognize older plays by song. Discogs is asked once per record a month."""
+    _, _, index = shelf(user)
+    artists = {
+        _album(song)[0]
+        for _, song in plays
+        if not song.get("release") and not index.get(_album(song))
+    }
+    for artist in sorted(artists):
+        for rid in sorted(_same_artist(index, artist)):
+            services.tracklist(rid)
+
+
 def summary(plays, user=None, now=None):
     """plays is a list of (started, song), oldest first."""
     now = time.time() if now is None else now
     synced, owned, index = shelf(user)
     records, artists, listed = {}, {}, []
+    tracklists = {}  # by artist, read from the cache once per request
     unsure = set()  # editions of an album that was played, but which one is unknown
     for started, song in plays:
         album = (song.get("album") or "").strip()
         release, editions, matched = song.get("release"), 0, False
-        key = services.normalize(song["artist"]), services.album_key(album)
-        if not release and album:
+        key = _album(song)
+        if not release:
             # Saved before the record was catalogued, or several editions fit.
-            options = index.get(key, {})
+            options = index.get(key, {}) if album else {}
+            if not options:
+                # The service may name another album that has the same song.
+                if key[0] not in tracklists:
+                    tracklists[key[0]] = {
+                        rid: services.saved_tracklist(rid)
+                        for rid in _same_artist(index, key[0])
+                    }
+                options = services.containing(tracklists[key[0]], song["title"])
+                options = options if len(options) == 1 else []
             if len(options) == 1:
                 release, matched = next(iter(options)), True
             elif options:

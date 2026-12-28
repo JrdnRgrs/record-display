@@ -85,6 +85,41 @@ class StatsTest(unittest.TestCase):
         self.assertEqual(len(found["records"]), 1)
         self.assertEqual(found["records"][0]["matched"], 1)
 
+    def tracks(self, rid, *titles):
+        rows = [dict(title=t, position=f"A{n}") for n, t in enumerate(titles, 1)]
+        path = services._cache_path(f"tracks-{rid}.json")
+        path.write_text(json.dumps(rows))
+
+    def test_box_set_named_as_other_albums_joins_by_song(self):
+        self.tracks(1, "Silent Night", "Clear (Voyage Version)", "Clear (Unicorn Version)")
+        self.tracks(2, "Sister")
+        found = self.summary(
+            (0, song("Ann", "Silent night", "Gold")),
+            (300, song("Ann", "Clear", "Songs")),
+            (600, song("Ann", "Sister")),
+            (900, song("Ann", "Elsewhere", "Gold")),
+        )
+        self.assertEqual([r["release"] for r in found["records"]], [1, 2, None])
+        self.assertEqual(found["records"][0]["matched"], 2)
+
+    def test_song_on_two_records_stays_unattributed(self):
+        self.tracks(1, "Same")
+        self.tracks(2, "Same")
+        found = self.summary((0, song("Ann", "Same", "Gold")))
+        self.assertFalse(found["records"][0]["owned"])
+
+    def test_prepare_fetches_only_the_tracklists_it_needs(self):
+        plays = [
+            (0, song("Ann", "One", "First")),
+            (1, song("Bob", "One", "Other", release=3)),
+            (2, song("Cat", "One", "Other")),
+        ]
+        with patch("services.tracklist") as tracklist:
+            stats.prepare(plays, "u")
+            self.assertEqual([c.args for c in tracklist.call_args_list], [(5,)])
+            stats.prepare(plays, None)
+            self.assertEqual(tracklist.call_count, 1)
+
     def test_several_editions_stay_unattributed(self):
         found = self.summary((0, song("Bob", "One", "Twice", copies=2)))
         record = found["records"][0]

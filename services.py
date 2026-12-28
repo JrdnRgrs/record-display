@@ -102,6 +102,52 @@ def track_key(title):
     )
 
 
+_VERSION = re.compile(r"\s*[\[(](?P<name>[^()\[\]]*) version[\])]\s*$", re.I)
+_SUITE = re.compile(
+    r"\W+part (?:i|1|one)\b.*\bpart (?:ii|2|two)\b.*$", re.I
+)
+_PERFORMANCE = re.compile(
+    r"\b(vocal|instrumental|live|demo|acoustic|alternate|karaoke)\b", re.I
+)
+
+
+def short_title(title):
+    """A printed title without the subtitle that recognition often leaves out:
+    a named version, or the parts of a suite. None when there is no such subtitle.
+    A different kind of performance is never treated as the same title."""
+    title = title.strip()
+    named = _VERSION.search(title)
+    if named and not _PERFORMANCE.search(named["name"]):
+        return title[: named.start()]
+    suite = _SUITE.search(title)
+    return title[: suite.start()] if suite else None
+
+
+def listed(tracks, title):
+    """Where a recognized title stands in a tracklist. An exact title wins."""
+    key = track_key(title)
+    if not key:
+        return []
+    rows = [
+        (i, t["title"])
+        for i, t in enumerate(tracks)
+        if t.get("title") and t.get("type_", "track") == "track"
+    ]
+    return [i for i, name in rows if track_key(name) == key] or [
+        i for i, name in rows if (short := short_title(name)) and track_key(short) == key
+    ]
+
+
+def containing(tracklists, title):
+    """Releases with this song. Exact titles on one rule out shortened ones on others."""
+    exact, close = [], []
+    for rid, tracks in tracklists.items():
+        if found := listed(tracks, title):
+            same = track_key(tracks[found[0]]["title"]) == track_key(title)
+            (exact if same else close).append(rid)
+    return exact or close
+
+
 def album_key(s):
     from album import base_title
 
@@ -121,6 +167,15 @@ def discogs(path):
         time.sleep(max(0, _next_request - time.monotonic()))
         _next_request = time.monotonic() + (1.1 if token else 3.2)
         return request("https://api.discogs.com/" + path, **headers)
+
+
+def newest(user):
+    """The size of the collection and its latest addition, in one small request."""
+    data = discogs(
+        f"users/{quote(user, safe='')}/collection/folders/0/releases"
+        "?per_page=1&page=1&sort=added&sort_order=desc"
+    )
+    return data["pagination"]["items"], [r["instance_id"] for r in data["releases"]]
 
 
 def inventory(user):
@@ -193,7 +248,8 @@ def cached(name, ttl, fetch, force=False):
 
 
 COLLECTION_INTERVAL = 30 * 60
-COLLECTION_COOLDOWN = 10 * 60
+COLLECTION_RETRY = 10 * 60
+COLLECTION_CHECK = 2 * 60
 
 
 def _catalog_name(user):
@@ -228,6 +284,14 @@ def tracklist(rid):
     )
 
 
+def saved_tracklist(rid):
+    """What tracklist() stored earlier, however old, without network access."""
+    try:
+        return json.loads(_cache_path(f"tracks-{rid}.json").read_bytes())
+    except (OSError, ValueError):
+        return []
+
+
 def with_release(song, options, source):
     if len(options) != 1:
         return dict(song, copies=len(options), match="ambiguous" if options else "none")
@@ -255,19 +319,14 @@ def resolve(song, records):
     if direct["copies"]:
         return direct
     artist = normalize(song["artist"])
-    title = track_key(song["title"])
-    options = {}
-    for (name, _), releases in records.items():
-        if name != artist:
-            continue
-        for rid, record in releases.items():
-            for track in tracklist(rid):
-                if track.get("type_", "track") != "track":
-                    continue
-                if title and track_key(track["title"]) == title:
-                    options[rid] = record
-                    break
-    return with_release(song, options, "track")
+    owned = {
+        rid: record
+        for (name, _), releases in records.items()
+        if name == artist
+        for rid, record in releases.items()
+    }
+    found = containing({rid: tracklist(rid) for rid in owned}, song["title"])
+    return with_release(song, {rid: owned[rid] for rid in found}, "track")
 
 
 def lastfm(method, **params):

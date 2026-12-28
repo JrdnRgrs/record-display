@@ -13,6 +13,7 @@ import time
 
 import services
 import album
+import stats
 
 
 def level(pcm):
@@ -551,6 +552,7 @@ class Listener:
         while True:
             self.sync_wake.clear()
             self.sync_status = "syncing"
+            seen = background(services.newest, user)
             records = background(services.catalog, user, True)
             if records is not None:
                 # Identical refreshes shouldn't restart active tracklist lookups.
@@ -564,10 +566,21 @@ class Listener:
                     "stale" if self.last_sync is not None else "unavailable"
                 )
                 logging.warning("Discogs %s, retrying in 10 minutes", self.sync_status)
-            # A burst of misses can request just one extra sync per cooldown.
+            if self.history:
+                background(stats.prepare, self.history.all(), user)
+            self.wait_for_change(user, seen, records is not None)
+
+    def wait_for_change(self, user, seen, synced):
+        """Return when the collection is due again. A small check notices additions
+        and removals soon after they happen, and at once after a confirmed miss."""
+        end = time.monotonic() + (
+            services.COLLECTION_INTERVAL if synced else services.COLLECTION_RETRY
+        )
+        while (left := end - time.monotonic()) > 0:
+            missed = self.sync_wake.wait(min(left, services.COLLECTION_CHECK))
             self.sync_wake.clear()
-            time.sleep(services.COLLECTION_COOLDOWN)
-            if records is not None:
-                self.sync_wake.wait(
-                    services.COLLECTION_INTERVAL - services.COLLECTION_COOLDOWN
-                )
+            found = background(services.newest, user)
+            if found and found != seen:
+                return
+            if missed:
+                time.sleep(20)  # skipping through a record asks again and again
