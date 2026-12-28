@@ -55,6 +55,17 @@ class Describe(unittest.TestCase):
         self.assertIsNone(said["title"])
         self.assertEqual(said["artist"], "King Gizzard")
 
+    def test_long_names_fit_a_home_assistant_state(self):
+        long, fits = "The Black Hawk War, Or, " * 12, "x" * 255
+        song = dict(title=long, artist=long, album=long)
+        side = dict(SIDE, artist=long, album=long, tracks=[SONG, dict(title=long)])
+        now = dict(state="Playing", song=song, confirmations=2, record=side)
+        said = home.describe(now)
+        for key in ("title", "artist", "album", "next"):
+            self.assertLessEqual(len(said[key]), 255, key)
+            self.assertTrue(said[key].endswith("\u2026"), key)
+        self.assertEqual(home.describe(dict(now, song=dict(title=fits)))["title"], fits)
+
     def test_discovery_has_a_switch_per_screen(self):
         screens = home.screens_from("Nest Hub=192.0.2.3, Living Room TV=192.0.2.2")
         self.assertEqual(screens[1], ("Living Room TV", "192.0.2.2"))

@@ -78,6 +78,11 @@ def find(hosts, timeout=1.5):
     return found
 
 
+def short(text):
+    """Home Assistant shows a state of more than 255 characters as unknown."""
+    return text[:254].rstrip() + "\u2026" if text and len(text) > 255 else text
+
+
 def describe(now):
     """Reduce /api/now to what automations need. No values that tick each second,
     because Home Assistant records every change to its SD card."""
@@ -103,13 +108,13 @@ def describe(now):
     return dict(
         status=status,
         confirmed=confirmed,
-        title=song.get("title"),
-        artist=song.get("artist") or record.get("artist"),
-        album=record.get("album") or (song.get("album") or "").strip() or None,
+        title=short(song.get("title")),
+        artist=short(song.get("artist") or record.get("artist")),
+        album=short(record.get("album") or (song.get("album") or "").strip() or None),
         side=record.get("side"),
         track=index + 1 if song and index is not None else None,
         tracks=len(tracks) or None,
-        next=following,
+        next=short(following),
         in_collection=bool(record.get("release") or song.get("release")),
         last_fm=now.get("play_status") if confirmed else None,
     )
@@ -483,7 +488,7 @@ class Home:
             self.sent["play"] = mark
             for play in self.listener.history.recent()[:1]:
                 saved = {k: play.get(k) for k in ("title", "artist", "album", "status")}
-                saved["name"] = f"{play['title']} by {play['artist']}"[:255]
+                saved["name"] = short(f"{play['title']} by {play['artist']}")
                 self.publish(f"{ROOT}/last_play", json.dumps(saved))
                 if f"{ROOT}/cover" not in self.sent and cover(dict(cover=play.get("art"))):
                     self.publish(f"{ROOT}/cover", play["art"])
