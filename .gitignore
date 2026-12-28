@@ -1,0 +1,23 @@
+# Settings, credentials and private notes
+.env
+.env.*
+!.env.example
+client.env
+*.local.*
+.claude/
+*.pem
+*.key
+
+# Data, recordings and logs
+__pycache__/
+*.sqlite*
+*.db
+bin/
+*.wav
+*.mp3
+*.flac
+*.bundle
+*.log
+.venv/
+.ruff_cache/
+.discogs-cache/

@@ -1,0 +1,13 @@
+*
+!go.mod
+!fingerprint.go
+!thirdparty/
+!thirdparty/**
+!app.py
+!album.py
+!ingest.py
+!services.py
+!listener.py
+!home.py
+!stream.py
+!index.html

@@ -1,0 +1,43 @@
+# Portainer stack "record-display". Paste into Stacks -> Add stack -> Web editor.
+# Build on the server first with docker build -t record-display:local ~/record-display
+# Trusted LAN only. No shared network, tunnel hostname or router port forward.
+# Fill in the bare names under Environment variables in Portainer (see .env.example).
+# Create /docker/data/record-display for UID/GID 10001 before deploying (see README).
+services:
+  record-display:
+    image: record-display:local
+    container_name: record-display
+    restart: unless-stopped
+    mem_limit: 512m
+    ports:
+      #- "192.0.2.10:8080:8080"  # bind to one LAN address instead
+      - 8080:8080
+    environment:
+      - TZ
+      - CAPTURE_TOKEN
+      - GATE_DB
+      - DISCOGS_USER
+      - DISCOGS_TOKEN
+      - MUSICBRAINZ_CONTACT
+      - LASTFM_KEY
+      - LASTFM_SECRET
+      - LASTFM_SESSION
+      # Home Assistant. Leave MQTT_HOST empty to turn all of it off.
+      - MQTT_HOST
+      - MQTT_USER
+      - MQTT_PASSWORD
+      - SCREENS
+      - SCREEN_URL
+      - SPEAKERS
+      - SPEAKER_HOSTS
+    volumes:
+      - $DATA_BASE_PATH/record-display:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/now',timeout=3).close()"]
+      interval: 1m
+      start_period: 30s
+      timeout: 5s
+      retries: 3

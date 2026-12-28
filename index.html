@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer"><meta name="theme-color" content="#111111">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Record Display</title>
+<style>
+/* The Nest Hub has a slow processor. Keep this page to one jacket, one small
+   pre-blurred background, short fades and no constant animation. */
+*{box-sizing:border-box}[hidden]{display:none!important}
+html{background:#111}body{margin:0;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:inherit;text-underline-offset:.25em;text-decoration:underline #ffffff70}
+#screen{position:fixed;inset:0;overflow:hidden;container-type:size;background:#111}
+/* The new picture fades in over the old one, which stays until it is covered. */
+.wash canvas,.jacket img{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity 0s .7s}
+.wash .on,.jacket .on{opacity:1;z-index:1;transition:opacity .7s}
+.wash{position:absolute;inset:0;isolation:isolate}
+.view{--u:min(1cqh,.586cqw);position:absolute;inset:0;display:grid;grid-template:100cqh/min(100cqh,60cqw) 1fr;align-items:center}
+.jacket{position:relative;isolation:isolate;aspect-ratio:1;width:100%;overflow:hidden;box-shadow:0 0 calc(var(--u)*5) #0007;background:#1c1b1a}
+.jacket img{object-fit:cover}
+.jacket:before{content:"";position:absolute;inset:9%;border-radius:50%;background:radial-gradient(#1c1b1a 0 3%,#d9d2c3 3.4% 24%,#0b0b0b 24.6% 26%,transparent 26.4%),repeating-radial-gradient(#0d0d0d 0 1.1%,#191919 1.5% 2.1%)}
+.info{align-self:stretch;min-width:0;min-height:0;padding:calc(var(--u)*7) calc(var(--u)*6.4);display:flex;flex-direction:column;justify-content:space-between;gap:calc(var(--u)*3)}
+.fresh{animation:fresh .5s}@keyframes fresh{from{opacity:0}}
+h1{margin:0;font-weight:700;font-size:calc(var(--u)*7.7*var(--fit,1));line-height:1.08;letter-spacing:-.022em;text-wrap:balance}
+.loose h1{overflow-wrap:anywhere}
+.artist{margin-top:calc(var(--u)*2.6);font-size:calc(var(--u)*4.5);line-height:1.2;font-weight:500;overflow-wrap:anywhere}
+.album{margin-top:calc(var(--u)*1);font-size:calc(var(--u)*3.7);line-height:1.3;color:#ffffffde;overflow-wrap:anywhere}
+.owned{display:inline-block;margin-top:calc(var(--u)*1.7);font-size:calc(var(--u)*3)}
+.saved{display:flex;align-items:center;gap:calc(var(--u)*1.7);font-size:calc(var(--u)*3.6);line-height:1.25;font-weight:500}
+.saved.done{font-weight:650}.saved svg{width:calc(var(--u)*5.6);height:calc(var(--u)*5.6);flex:none}
+/* The side of the record: one band per track, as wide as the track is long. */
+.bands{display:flex;align-items:center;gap:calc(var(--u)*.75);height:calc(var(--u)*2.9);margin-top:calc(var(--u)*3.6)}
+.bands i{min-width:0;height:calc(var(--u)*1.7);border-radius:99px;background:#ffffff4d}
+.bands .past{background:#ffffffb0}.bands .next{background:#ffffff80}.bands .on{background:#fff;height:100%}
+.where{display:flex;justify-content:space-between;gap:1em;margin-top:calc(var(--u)*2.2);font-size:calc(var(--u)*3.4);line-height:1.3;color:#ffffffde}
+.where span{white-space:nowrap}.where span:last-child{overflow:hidden;text-overflow:ellipsis}
+.idle{--u:min(1cqh,.586cqw);position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:calc(var(--u)*8);background:#0004}
+.clock{font-size:calc(var(--u)*27);line-height:.85;font-weight:600;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
+.date{font-size:calc(var(--u)*4.5);margin-top:calc(var(--u)*4);color:#ffffffde}
+.shelf{display:flex;gap:calc(var(--u)*3);align-items:flex-end}
+.shelf img{width:calc(var(--u)*25);height:calc(var(--u)*25);object-fit:cover;display:block;border-radius:2px;background:#ffffff1a}
+.shelf p{margin:0 0 0 auto;text-align:right;font-size:calc(var(--u)*3.6);line-height:1.4;color:#ffffffde}
+.notice{position:absolute;left:16px;top:calc(12px + env(safe-area-inset-top));margin:0;padding:.45em .9em;border-radius:99px;background:#000b;font-size:14px;line-height:1.3}
+.history{position:absolute;right:20px;top:calc(16px + env(safe-area-inset-top));font-size:14px;padding:6px 0}
+.cast .history,.cast .owned{display:none}
+@container (max-aspect-ratio:1/1){
+ .view{--u:min(1.6cqw,.9cqh);grid-template:auto 1fr/1fr;padding-top:calc(24px + env(safe-area-inset-top));justify-items:center}
+ .jacket{width:min(100cqw - 48px,48cqh)}
+ .info{width:100%;padding:calc(var(--u)*4.4) 24px calc(36px + env(safe-area-inset-bottom))}
+ h1{font-size:calc(var(--u)*5.4*var(--fit,1))}.artist{font-size:calc(var(--u)*3.2);margin-top:calc(var(--u)*1.3)}
+ .album{font-size:calc(var(--u)*2.6);margin-top:calc(var(--u)*.5)}.owned{font-size:calc(var(--u)*2.4)}
+ .saved{font-size:calc(var(--u)*2.6)}.saved svg{width:calc(var(--u)*3.8);height:calc(var(--u)*3.8)}
+ .bands{height:calc(var(--u)*2);margin-top:calc(var(--u)*2.4)}.bands i{height:calc(var(--u)*1.2)}
+ .where{font-size:calc(var(--u)*2.4);margin-top:calc(var(--u)*1.5)}
+ .idle{--u:1.3cqw;padding:calc(48px + env(safe-area-inset-top)) 24px calc(28px + env(safe-area-inset-bottom))}
+ .shelf{flex-wrap:wrap;gap:12px}.shelf img{width:calc((100cqw - 72px)/3);height:auto;aspect-ratio:1}
+ .shelf p{order:-1;width:100%;margin:0;text-align:left}
+ .history{position:static;justify-self:center;padding:0}
+ .view~.history{position:absolute;right:24px;top:auto;bottom:calc(8px + env(safe-area-inset-bottom));font-size:13px;line-height:18px}
+}
+/* Tall phones, such as the page opened from the iPhone home screen. */
+@container (max-aspect-ratio:100/195){
+ .view{--u:1.95cqw;padding-top:0}.jacket{width:100cqw}
+ .info{padding-bottom:calc(42px + env(safe-area-inset-bottom))}
+ h1{font-size:calc(var(--u)*5.2*var(--fit,1))}.artist{font-size:calc(var(--u)*2.9)}.album{font-size:calc(var(--u)*2.3)}
+ .owned{font-size:calc(var(--u)*2)}.saved{font-size:calc(var(--u)*2.2)}.saved svg{width:calc(var(--u)*3.3);height:calc(var(--u)*3.3)}
+ .where{font-size:calc(var(--u)*2.05)}
+}
+@media(prefers-reduced-motion:reduce){.fresh{animation:none}.wash canvas,.jacket img,.wash .on,.jacket .on{transition:none}}
+
+/* Separate diagnostics page at /status. */
+#status{max-width:680px;margin:auto;padding:calc(24px + env(safe-area-inset-top)) 20px 40px;font-size:16px;line-height:1.45}
+#status h2{font-size:24px;letter-spacing:-.02em;margin:28px 0 8px}
+#status dl{display:grid;grid-template-columns:auto 1fr;gap:6px 20px;margin:0}#status dt{color:#ffffffa8}#status dd{margin:0;overflow-wrap:anywhere}
+#status ul{list-style:none;margin:0;padding:0}#status li{padding:10px 0;border-top:1px solid #ffffff24}
+#status small{display:block;font-size:14px;color:#ffffffb8}
+</style></head>
+<body>
+<main id="screen" hidden>
+ <div class="wash"><canvas width="128" height="80"></canvas><canvas width="128" height="80"></canvas></div>
+ <div class="view" id="view" hidden>
+  <div class="jacket" id="jacket"><img alt=""><img alt=""></div>
+  <div class="info" id="info">
+   <div id="head" aria-live="polite"><h1 id="title"></h1><div class="artist" id="artist"></div>
+    <div class="album" id="album"></div><a class="owned" id="owned" target="_blank" rel="noreferrer" hidden></a></div>
+   <div><div class="saved" id="saved"></div><div class="bands" id="bands" aria-hidden="true"></div>
+    <div class="where" id="where"><span id="side"></span><span id="next"></span></div></div>
+  </div>
+ </div>
+ <div class="idle" id="idle" hidden>
+  <div><div class="clock" id="clock"></div><div class="date" id="date"></div></div>
+  <div class="shelf" id="shelf"></div>
+ </div>
+ <a class="history" href="/status">History</a>
+ <p class="notice" id="notice" hidden></p>
+</main>
+<div id="status" hidden><a href="/">Now playing</a>
+ <h2>Recent plays</h2><ul id="plays"></ul>
+ <h2>Status</h2><dl id="facts"></dl></div>
+<script>
+const REVISION='{{revision}}', el=id=>document.getElementById(id), opened=Date.now()
+const put=(id,v)=>{if(el(id).textContent!==v)el(id).textContent=v}
+const show=(id,on)=>{if(el(id).hidden===on)el(id).hidden=!on}
+document.documentElement.classList.toggle('cast',/CrKey/.test(navigator.userAgent))
+
+async function get(path){
+ const r=await fetch('/api/'+path,{signal:AbortSignal.timeout?.(5000)})
+ if(!r.ok)throw Error(r.status)
+ return r.json()
+}
+
+/* Artwork. Load first, then fade, so the old jacket never blinks out. */
+let wanted='', shown=null, retryAt=0
+function paint(canvas,img){
+ const c=canvas.getContext('2d'), w=canvas.width, h=canvas.height
+ c.globalAlpha=1
+ if(img)c.drawImage(img,0,(h-w)/2,w,w)
+ else{c.fillStyle='#4a4038';c.fillRect(0,0,w,h)}
+ const copy=document.createElement('canvas');copy.width=w;copy.height=h
+ const p=copy.getContext('2d')
+ for(const r of [1,2,3,4,6,8,6,4,3,2,1,1]){ // a cheap blur, drawn once per jacket
+  p.drawImage(canvas,0,0)
+  ;[[-r,-r],[r,-r],[-r,r],[r,r]].forEach(([x,y],i)=>{c.globalAlpha=1/(i+1);c.drawImage(copy,x,y)})
+ }
+ c.globalAlpha=1;c.fillStyle='#0000009c';c.fillRect(0,0,w,h)
+}
+function swap(url,img){
+ shown=url
+ const [a,b]=el('jacket').querySelectorAll('img'), [c,d]=document.querySelectorAll('.wash canvas')
+ const second=c.classList.contains('on'), next=second?b:a, wash=second?d:c
+ if(img)next.src=url;else next.removeAttribute('src')
+ paint(wash,img)
+ next.classList.toggle('on',!!img);(second?a:b).classList.remove('on')
+ wash.classList.add('on');(second?c:d).classList.remove('on')
+}
+function art(url){
+ url=url?.startsWith('https://')?url:''
+ if(url===wanted&&(url===shown||Date.now()<retryAt))return
+ wanted=url;retryAt=Infinity
+ if(!url)return swap('',null)
+ const img=new Image()
+ img.onload=()=>{if(wanted===url)swap(url,img)}
+ img.onerror=()=>{if(wanted===url){if(shown!=='')swap('',null);retryAt=Date.now()+15000}}
+ img.src=url
+}
+
+const CHECK='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#fff"/><path d="m6.8 12.4 3.5 3.5 7-7.4" fill="none" stroke="#111" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+const ring=p=>`<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.4" fill="none" stroke="#ffffff55" stroke-width="3"/>${p>0?`<circle cx="12" cy="12" r="10.4" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" pathLength="100" stroke-dasharray="${p} 100" transform="rotate(-90 12 12)"/>`:''}</svg>`
+function about(s){
+ if(s>90)return `about ${Math.round(s/60)} minutes`
+ return `about ${Math.max(10,Math.ceil(s/10)*10)} seconds`
+}
+/* Now Playing on Last.fm is not a scrobble, so only a sent play gets the check. */
+function saving(x){
+ const verb=x.lastfm?'Scrobbles':'Saves'
+ if(x.play_status==='sent')return [CHECK,'Scrobbled']
+ if(x.play_status==='local')return [CHECK,'Saved']
+ if(x.play_status==='queued')return [ring(100),'Saved, sending to Last.fm']
+ if(x.play_status)return ['','Last.fm did not accept this play']
+ if(x.confirmations<2)return ['','Checking match']
+ if(x.duration>0&&x.duration<=30)return ['','Too short to scrobble']
+ if(x.length_pending||!x.threshold)return [ring(0),'Now playing']
+ const left=x.threshold-(x.credit||0)
+ return [ring(Math.min(99,Math.round(100*(x.credit||0)/x.threshold))),left>0?`${verb} in ${about(left)}`:`${verb} after the next check`]
+}
+
+/* Turn one API snapshot into what the screen should say. */
+function describe(x){
+ const r=x.record, s=x.song, listening=x.error?'Recognition is unavailable, retrying':'Listening for the next song'
+ if(s&&(x.confirmations>=2||!r||r.playing)){
+  const own=r?.playing?r:null
+  return {mode:'song',title:s.title,artist:s.artist,album:own?.album||s.album||'',art:own?.art||x.cover||s.art,
+   release:s.release,copies:s.copies,status:saving(x),record:own,playing:true}
+ }
+ const up=x.state==='Standby'||x.state==='Between tracks'&&r&&r.side&&r.index===r.tracks.length-1
+ if(r){
+  const over=r.side&&r.index===r.tracks.length-1
+  return {mode:'gap',title:r.album,artist:r.artist,album:'',art:r.art||x.cover,release:r.release,copies:1,
+   status:['',up?(over?`End of side ${r.side}`:'Needle up'):listening],record:r,playing:false,up}
+ }
+ if(x.state==='Listening'||x.state==='Between tracks'||s)
+  return {mode:'gap',title:'Listening',artist:'',album:'',art:x.cover,status:['',x.error?listening:'Finding this record'],record:null}
+ return {mode:'idle'}
+}
+
+function fit(){
+ const info=el('info'), head=el('head')
+ head.classList.remove('loose')
+ for(const size of [1,.88,.76,.65,.55]){
+  info.style.setProperty('--fit',size)
+  if(el('title').scrollWidth<=el('title').clientWidth&&info.scrollHeight<=info.clientHeight)return
+ }
+ head.classList.add('loose')
+}
+let headline='', layout='', saved=''
+function render(v){
+ if(v.mode==='idle'&&el('idle').hidden)shelfAt=0
+ show('view',v.mode!=='idle');show('idle',v.mode==='idle')
+ if(v.mode==='idle'){headline='';return idle()}
+ art(v.art)
+ const status=v.status.join('')
+ if(status!==saved){
+  saved=status
+  el('saved').innerHTML=v.status[0];el('saved').append(v.status[1])
+  el('saved').classList.toggle('done',v.status[0]===CHECK)
+ }
+ const r=v.record?.side?v.record:null, n=r?.tracks.length, at=r?.index
+ const sides=JSON.stringify(r&&[r.side,r.tracks,at,v.playing,v.up])
+ if(sides!==layout){
+  layout=sides
+  show('bands',!!r);show('where',!!r)
+  if(r){
+   const known=r.tracks.map(t=>t.seconds).filter(Boolean), usual=known.length?known.reduce((a,b)=>a+b)/known.length:1
+   el('bands').replaceChildren(...r.tracks.map((t,i)=>{
+    const band=document.createElement('i')
+    band.style.flex=`${t.seconds||usual} 1 0`
+    band.className=i<at?'past':i===at?(v.playing?'on':'past'):i===at+1&&!v.playing&&!v.up?'next':''
+    return band
+   }))
+   const here=v.playing?at:Math.min(at+1,n-1), next=r.tracks[at+1]
+   put('side',`Side ${r.side}, ${here+1} of ${n}`)
+   put('next',next?`Next: ${next.title}`:v.playing?'Last on this side':'')
+  }
+ }
+ const key=JSON.stringify([v.title,v.artist,v.album,v.release,v.copies])
+ if(key!==headline){
+  headline=key
+  put('title',v.title);put('artist',v.artist||'');put('album',v.album||'')
+  el('jacket').querySelectorAll('img').forEach(i=>i.alt=(v.record?.album||v.album||v.title)+' cover')
+  const link=el('owned')
+  link.hidden=!(v.release||v.copies>1)
+  link.textContent=v.release?'In your collection':v.copies+' editions in your collection'
+  if(v.release)link.href='https://www.discogs.com/release/'+v.release;else link.removeAttribute('href')
+  el('info').classList.remove('fresh');void el('info').offsetWidth;el('info').classList.add('fresh')
+  fit()
+ }
+}
+
+/* Idle: a clock in the server's time zone and the latest records. */
+let skew=0, offset=-new Date().getTimezoneOffset()*60, shelfAt=0
+const local=t=>new Date((t+offset)*1000), day=t=>local(t).toISOString().slice(0,10)
+async function shelf(){
+ shelfAt=Date.now()+300000
+ try{
+  const rows=await get('records'), today=rows.filter(r=>day(r.started)===day(Date.now()/1000+skew))
+  const pick=(today.length?today:rows).slice(0,3)
+  el('shelf').replaceChildren(...pick.map(r=>{
+   const i=new Image();i.alt=`${r.album} by ${r.artist}`
+   if(r.art.startsWith('https://'))i.src=r.art
+   return i
+  }))
+  if(pick.length){const p=document.createElement('p');p.textContent=today.length?'Played today':'Recently played';el('shelf').append(p)}
+  if(!el('idle').hidden)art(pick[0]?.art)
+ }catch{shelfAt=Date.now()+15000}
+}
+function idle(){
+ const now=local(Date.now()/1000+skew), h=now.getUTCHours()
+ put('clock',`${h%12||12}:${String(now.getUTCMinutes()).padStart(2,'0')}`)
+ put('date',now.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',timeZone:'UTC'}))
+ if(Date.now()>shelfAt)shelf()
+}
+
+/* Diagnostics */
+const RESULT={sent:'Scrobbled',queued:'Waiting to send',ignored:'Not accepted by Last.fm',local:'Saved here only'}
+const when=t=>local(t).toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'UTC'})
+let playsAt=0
+async function status(x){
+ const facts=[['Turntable',x.state],['Signal',x.db==null?'None':`${Math.round(x.db)} dB, music counts above ${x.gate} dB`],
+  ['Song',x.song?`${x.song.title} by ${x.song.artist}`:'None'],
+  ['Matches',x.song?`${x.confirmations} in a row, ${x.heard} of ${Math.ceil(x.threshold)} seconds counted`:'None'],
+  ['Discogs',(x.collection||'off')+(x.collection_synced_at?`, updated ${when(x.collection_synced_at)}`:'')],
+  ['Last.fm',x.lastfm?'On':'Off, plays are saved here only']]
+ if(x.pending_change_hits)facts.push(['Possible change',`${x.pending_change_hits} unconfirmed matches`])
+ if(x.error)facts.push(['Problem',x.error])
+ el('facts').replaceChildren(...facts.flatMap(([k,v])=>{
+  const a=document.createElement('dt'), b=document.createElement('dd');a.textContent=k;b.textContent=v;return [a,b]}))
+ if(Date.now()<playsAt)return
+ playsAt=Date.now()+15000
+ const rows=await get('history')
+ el('plays').replaceChildren(...rows.map(r=>{
+  const li=document.createElement('li'), small=document.createElement('small')
+  small.textContent=[r.artist,r.album,when(r.started),RESULT[r.status]||r.status].filter(Boolean).join(' · ')
+  li.append(r.title,small);return li}))
+ if(!rows.length)put('plays','No plays saved yet.')
+}
+
+const diagnostics=location.pathname==='/status'
+show(diagnostics?'status':'screen',true)
+let failures=0
+async function update(){
+ try{
+  const x=await get('now')
+  failures=0
+  if(x.revision&&x.revision!==REVISION&&Date.now()-opened>30000)return location.reload()
+  if(x.now){skew=x.now-Date.now()/1000;offset=x.utc_offset}
+  if(diagnostics)await status(x)
+  else{
+   render(describe(x))
+   put('notice',x.state==='Capture offline'?'Turntable is not connected':'')
+  }
+ }catch(e){
+  console.warn(e)
+  if(++failures>=4)put('notice','Reconnecting')
+  if(!diagnostics&&failures>=30)render({mode:'idle'})
+ }
+ show('notice',!!el('notice').textContent)
+ setTimeout(update,2000)
+}
+addEventListener('resize',()=>{if(!el('view').hidden)fit()})
+update()
+</script></body></html>

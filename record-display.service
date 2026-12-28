@@ -1,0 +1,22 @@
+[Unit]
+Description=Turntable recognition and now playing
+After=sound.target network.target
+StartLimitIntervalSec=0
+
+[Service]
+User=record-display
+SupplementaryGroups=audio
+WorkingDirectory=/opt/record-display
+StateDirectory=record-display
+Environment=DATABASE=/var/lib/record-display/plays.sqlite
+ExecStart=/usr/bin/python3 -B -u /opt/record-display/app.py run
+Restart=on-failure
+RestartSec=8
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
